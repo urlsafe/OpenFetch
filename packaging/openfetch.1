@@ -1,0 +1,101 @@
+.TH OPENFETCH 1 "December 2026" "OpenFetch 1.0.0" "User Commands"
+.SH NAME
+openfetch \- modern fastfetch alternative with a live 3D stage, media playback and plugins
+.SH SYNOPSIS
+.B openfetch
+[\fIOPTIONS\fR] [\fIPHOTO-OR-VIDEO\fR]
+.SH DESCRIPTION
+.B OpenFetch
+collects Linux system information and presents it in a modern terminal dashboard.
+The left side shows a real-time software-rendered 3D logo (or a HoloCube textured
+with a photo or video); the right side lists system facts, colour bars, plugin
+output and, when media is loaded, an in-terminal photo/video player.
+.SH OPTIONS
+.TP
+.BR \-1 ", " \-\-once
+Print one static frame and exit (usable as a fastfetch replacement).
+.TP
+.B \-\-json
+Print system information, plugins and settings as JSON.
+.TP
+.BR \-\-image " " PATH ", " \-\-video " " PATH ", " \-\-media " " PATH
+Open with a photo, video or any supported media file.
+.TP
+.BR \-\-theme " " NAME
+Select a built-in or custom theme (aurora, sunset, ocean, matrix, violet, mono,
+or any JSON file in ~/.config/openfetch/themes).
+.TP
+.BR \-\-logo " " NAME|PATH
+Choose "openfetch", "arch" or a custom still image.
+.TP
+.BR \-\-accent " " #rrggbb
+Override the accent colour and 3D logo gradient.
+.TP
+.BR \-\-border " " STYLE
+Border style: rounded, single, double or heavy.
+.TP
+.BR \-\-fps " " N ", " \-\-speed " " N
+Animation frame rate (5\-60) and speed multiplier (0.25\-4).
+.TP
+.BR \-\-zen ", " \-\-compact
+Start in focus mode or compact info density.
+.TP
+.BR \-\-no\-animations ", " \-\-no\-intro ", " \-\-no\-particles
+Disable animation features.
+.TP
+.BR \-\-hide " " FIELDS
+Comma-separated info keys to hide (os, kernel, cpu, gpu, swap, ...).
+.TP
+.BR \-\-plugins\-dir " " DIR ", " \-\-themes\-dir " " DIR
+Additional plugin/theme directories (repeatable).
+.TP
+.BR \-\-no\-plugins ", " \-\-no\-save
+Disable plugins, or do not persist changes to config.json.
+.TP
+.BR \-\-list\-themes ", " \-\-list\-logos ", " \-\-list\-plugins
+List available themes, logos or discovered plugins.
+.TP
+.B \-\-init\-config
+Create ~/.config/openfetch with config.json, a sample theme and plugin.
+.TP
+.BR \-\-once\-size " " WxH ", " \-\-color " " MODE ", " \-\-config " " PATH
+Canvas size for \-\-once, colour mode (auto/always/never), alternative config file.
+.SH INTERACTIVE KEYS
+.TP
+.B P
+Insert photo or video (paste or drag & drop a path).
+.TP
+.B Tab
+Switch between System info and Media view.
+.TP
+.B M
+Toggle the 3D HoloCube (media texture on a rotating cube).
+.TP
+.B Space, Left, Right, R
+Pause/resume, seek by 5 seconds, restart video; or pause/scrub the 3D scene.
+.TP
+.B T, L, S, B, I, +, \-
+Theme, logo, particles, border style, info density, animation speed.
+.TP
+.B F, G, ?, X, Q
+Focus mode, plugins manager, help, close media, quit.
+.SH FILES
+.TP
+.I ~/.config/openfetch/config.json
+User preferences.
+.TP
+.I ~/.config/openfetch/themes/*.json
+Custom colour palettes.
+.TP
+.I ~/.config/openfetch/plugins/<name>/plugin.json
+External plugins (stdin: JSON system snapshot; stdout: "Label: Value" or JSON items).
+.SH ENVIRONMENT
+.BR OPENFETCH_PLUGIN_DIRS ", " OPENFETCH_THEME_DIRS
+Colon-separated extra directories.
+.BR OPENFETCH_WEATHER_CITY
+City for the bundled weather plugin.
+.SH EXIT STATUS
+0 on success, 1 on runtime errors, 2 on invalid command-line usage.
+.SH SEE ALSO
+.BR fastfetch (1),
+.BR ffmpeg (1)

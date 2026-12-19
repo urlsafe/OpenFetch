@@ -1,0 +1,10 @@
+{
+  "name": "git-branch",
+  "description": "Current git branch and working tree state",
+  "version": "1.0.0",
+  "author": "OpenFetch",
+  "command": ["./run.sh"],
+  "interval": 10,
+  "timeout_ms": 2500,
+  "enabled": true
+}

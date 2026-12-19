@@ -1,0 +1,10 @@
+{
+  "name": "systemd",
+  "description": "Count of failed systemd units (JSON output example)",
+  "version": "1.0.0",
+  "author": "OpenFetch",
+  "command": ["./run.sh"],
+  "interval": 60,
+  "timeout_ms": 2500,
+  "enabled": true
+}

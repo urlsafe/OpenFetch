@@ -1,0 +1,9 @@
+{
+  "name": "Rosé Pine",
+  "bg": "#15131f", "bg_alt": "#13111c", "panel": "#1f1d2e", "panel_hi": "#29263b", "field": "#232133",
+  "border": "#393552", "border_hi": "#524f67", "text": "#e0def4", "dim": "#b5b0cf", "muted": "#7f7a99",
+  "accent": "#ebbcba", "accent2": "#c4a7e7", "accent3": "#f6c177",
+  "good": "#9ccfd8", "warn": "#f6c177", "bad": "#eb6f92",
+  "glow": "#c4a7e7", "glow2": "#eb6f92", "track": "#322f47",
+  "logo": ["#9ccfd8", "#7fb8e6", "#c4a7e7", "#ebbcba", "#f6c177"]
+}

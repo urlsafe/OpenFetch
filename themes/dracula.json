@@ -1,0 +1,9 @@
+{
+  "name": "Dracula",
+  "bg": "#1b1c25", "bg_alt": "#181920", "panel": "#21222c", "panel_hi": "#2b2d3c", "field": "#252735",
+  "border": "#3b3d52", "border_hi": "#5a5d7d", "text": "#f8f8f2", "dim": "#b8b9cf", "muted": "#7c7f9c",
+  "accent": "#bd93f9", "accent2": "#ff79c6", "accent3": "#8be9fd",
+  "good": "#50fa7b", "warn": "#f1fa8c", "bad": "#ff5555",
+  "glow": "#bd93f9", "glow2": "#ff79c6", "track": "#343648",
+  "logo": ["#8be9fd", "#7cc4ff", "#bd93f9", "#ff79c6", "#ff9580"]
+}

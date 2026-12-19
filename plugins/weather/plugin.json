@@ -1,0 +1,10 @@
+{
+  "name": "weather",
+  "description": "Current weather from wttr.in (set OPENFETCH_WEATHER_CITY)",
+  "version": "1.0.0",
+  "author": "OpenFetch",
+  "command": ["./run.sh"],
+  "interval": 600,
+  "timeout_ms": 5000,
+  "enabled": true
+}

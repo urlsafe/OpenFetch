@@ -1,0 +1,9 @@
+{
+  "name": "Catppuccin Mocha",
+  "bg": "#11111b", "bg_alt": "#0f0f18", "panel": "#181825", "panel_hi": "#1e1e2e", "field": "#1b1b29",
+  "border": "#313244", "border_hi": "#45475a", "text": "#cdd6f4", "dim": "#a6adc8", "muted": "#6c7086",
+  "accent": "#89b4fa", "accent2": "#cba6f7", "accent3": "#f5c2e7",
+  "good": "#a6e3a1", "warn": "#f9e2af", "bad": "#f38ba8",
+  "glow": "#89b4fa", "glow2": "#cba6f7", "track": "#2a2b3d",
+  "logo": ["#94e2d5", "#89dceb", "#89b4fa", "#cba6f7", "#f5c2e7"]
+}

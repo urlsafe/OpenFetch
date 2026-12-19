@@ -1,0 +1,10 @@
+{
+  "name": "public-ip",
+  "description": "Your public IPv4 address via api.ipify.org",
+  "version": "1.0.0",
+  "author": "OpenFetch",
+  "command": ["./run.sh"],
+  "interval": 600,
+  "timeout_ms": 4500,
+  "enabled": true
+}

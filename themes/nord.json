@@ -1,0 +1,9 @@
+{
+  "name": "Nord",
+  "bg": "#1a1e27", "bg_alt": "#171b23", "panel": "#222733", "panel_hi": "#2c3342", "field": "#262c39",
+  "border": "#394252", "border_hi": "#4c596e", "text": "#eceff4", "dim": "#b6c0d0", "muted": "#7b8aa3",
+  "accent": "#88c0d0", "accent2": "#81a1c1", "accent3": "#b48ead",
+  "good": "#a3be8c", "warn": "#ebcb8b", "bad": "#bf616a",
+  "glow": "#5e81ac", "glow2": "#b48ead", "track": "#333b4b",
+  "logo": ["#8fbcbb", "#88c0d0", "#81a1c1", "#8f8fdd", "#b48ead"]
+}

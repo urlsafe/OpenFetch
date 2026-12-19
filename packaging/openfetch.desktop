@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=OpenFetch
+Name[ru]=OpenFetch — 3D системный дашборд
+GenericName=System Information Tool
+GenericName[ru]=Системная информация
+Comment=Fastfetch reimagined with a live 3D stage, photos, videos and plugins
+Comment[ru]=Fastfetch по-новому: живая 3D-сцена, фото, видео и плагины
+Exec=@EXEC@ %f
+Icon=openfetch
+Terminal=true
+Categories=System;Monitor;Utility;
+Keywords=system;info;fetch;fastfetch;neofetch;3d;terminal;tui;sysinfo;
+StartupNotify=false

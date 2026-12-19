@@ -1,0 +1,10 @@
+{
+  "name": "quote",
+  "description": "A random programming quote for your dashboard",
+  "version": "1.0.0",
+  "author": "OpenFetch",
+  "command": ["./run.sh"],
+  "interval": 45,
+  "timeout_ms": 2000,
+  "enabled": true
+}

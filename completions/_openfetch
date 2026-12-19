@@ -1,0 +1,38 @@
+#compdef openfetch
+
+_openfetch() {
+  _arguments -s \
+    '(-1 --once)'{-1,--once}'[Print one static frame and exit]' \
+    '--json[Print system info, plugins and settings as JSON]' \
+    '--image[Open with a photo]:file:_files' \
+    '--video[Open with a video]:file:_files' \
+    '--media[Open with any supported media]:file:_files' \
+    '--theme[Theme key]:theme:(aurora sunset ocean matrix violet mono catppuccin dracula gruvbox nord rose-pine tokyo-night)' \
+    '--logo[Logo name or image path]:logo:_files' \
+    '--accent[Override accent colour]:colour:' \
+    '--border[Border style]:style:(rounded single double heavy)' \
+    '--fps[Animation frame rate]:fps:' \
+    '--speed[Animation speed multiplier]:speed:' \
+    '--zen[Start in focus mode]' \
+    '--compact[Start with compact info]' \
+    '--no-animations[Disable animations]' \
+    '--no-intro[Disable intro animation]' \
+    '--no-particles[Disable particles]' \
+    '--no-plugins[Disable plugins]' \
+    '--no-save[Do not save changes to config]' \
+    '*--plugins-dir[Extra plugin directory]:dir:_directories' \
+    '*--themes-dir[Extra theme directory]:dir:_directories' \
+    '--hide[Hide info fields]:fields:' \
+    '--list-themes[List themes]' \
+    '--list-logos[List logos]' \
+    '--list-plugins[List plugins]' \
+    '--init-config[Scaffold config directory]' \
+    '--once-size[Canvas size for --once]:size:' \
+    '--color[Colour mode]:mode:(auto always never)' \
+    '--config[Alternative config file]:file:_files' \
+    '(-v --version)'{-v,--version}'[Show version]' \
+    '(-h --help)'{-h,--help}'[Show help]' \
+    '*:media file:_files'
+}
+
+_openfetch "$@"
