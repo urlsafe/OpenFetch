@@ -16,7 +16,15 @@ func baseOpts() Options {
 	return Options{NoPlugins: true, NoSave: true, NoAnimations: true}
 }
 
+// isolateConfig keeps tests independent from themes/plugins installed in the
+// real user profile (~/.config/openfetch).
+func isolateConfig(t *testing.T) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+}
+
 func TestRenderOncePlainAndColour(t *testing.T) {
+	isolateConfig(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.json")
 	plain, err := RenderOnce(baseOpts(), config.Default(), cfgPath, 130, 40, false)
 	if err != nil {
@@ -43,6 +51,7 @@ func TestRenderOncePlainAndColour(t *testing.T) {
 }
 
 func TestRenderOnceThemesAndOptions(t *testing.T) {
+	isolateConfig(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.json")
 	opts := baseOpts()
 	opts.Theme = "sunset"
@@ -61,6 +70,7 @@ func TestRenderOnceThemesAndOptions(t *testing.T) {
 }
 
 func TestHiddenFieldsAndSections(t *testing.T) {
+	isolateConfig(t)
 	cfg := config.Default()
 	cfg.HiddenFields = []string{"locale", "swap", "gpu", "plugins"}
 	opts := baseOpts()
@@ -98,6 +108,7 @@ func TestExpandPath(t *testing.T) {
 }
 
 func TestCustomLogoAndCustomTheme(t *testing.T) {
+	isolateConfig(t)
 	dir := t.TempDir()
 	imgPath := filepath.Join(dir, "logo.png")
 	f, err := os.Create(imgPath)
@@ -142,6 +153,7 @@ func TestCustomLogoAndCustomTheme(t *testing.T) {
 }
 
 func TestPluginsSectionRows(t *testing.T) {
+	isolateConfig(t)
 	dir := t.TempDir()
 	pdir := filepath.Join(dir, "hello")
 	if err := os.MkdirAll(pdir, 0o755); err != nil {
