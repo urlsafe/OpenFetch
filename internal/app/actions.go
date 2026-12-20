@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"openfetch/internal/logo3d"
 	"openfetch/internal/media"
 	"openfetch/internal/plugin"
 	"openfetch/internal/theme"
@@ -110,8 +111,7 @@ func (a *App) nextTheme(delta int) {
 		return
 	}
 	a.applyThemeIndex(a.themeIdx+delta, true)
-	// Switching theme is also a nice moment to refresh plugin accents by
-	// letting interval-based plugins pick it up on their next run.
+	// apply theme
 	a.pushToast("Theme → "+a.th.Name, 0)
 }
 
@@ -140,12 +140,9 @@ func (a *App) cycleLogo(delta int) {
 		a.cube = false
 	}
 	key := a.currentLogoKey()
-	label := "OpenFetch Monogram"
+	label := logoLabel(key)
 	saveVal := key
-	switch key {
-	case "arch":
-		label = "Arch Emblem"
-	case "custom":
+	if key == "custom" {
 		label = filepath.Base(a.customLogoPath)
 		saveVal = a.customLogoPath
 	}
@@ -157,23 +154,25 @@ func (a *App) cycleLogo(delta int) {
 	a.pushToast("Logo → "+label, 0)
 }
 
-// setupLogo resolves the configured logo (builtin name or image path).
+// setupLogo: builtin key or image
 func (a *App) setupLogo(requested string) {
-	a.logos = []string{"openfetch", "arch"}
+	a.logos = append([]string{}, logo3d.BuiltinLogos...)
 	a.logoIdx = 0
 	req := strings.TrimSpace(requested)
 	if req == "" {
 		req = "openfetch"
 	}
-	switch strings.ToLower(req) {
-	case "openfetch", "default", "of":
-		a.logoIdx = 0
-		return
-	case "arch":
-		a.logoIdx = 1
-		return
+	key := strings.ToLower(req)
+	if key == "default" || key == "of" {
+		key = "openfetch"
 	}
-	// Treat anything else as a custom image path.
+	for i, name := range a.logos {
+		if name == key {
+			a.logoIdx = i
+			return
+		}
+	}
+	// custom image path
 	path := expandPath(req)
 	meta, err := media.Probe(path)
 	if err == nil && meta.IsVideo {
@@ -186,7 +185,7 @@ func (a *App) setupLogo(requested string) {
 			a.customLogo = fr
 			a.customLogoPath = meta.Path
 			a.logos = append(a.logos, "custom")
-			a.logoIdx = 2
+			a.logoIdx = len(a.logos) - 1
 			return
 		}
 	}
@@ -298,13 +297,13 @@ func expandPath(p string) string {
 			}
 		}
 	}
-	// Strip matching surrounding quotes.
+	// strip quotes
 	if len(p) >= 2 {
 		if (p[0] == '"' && p[len(p)-1] == '"') || (p[0] == '\'' && p[len(p)-1] == '\'') {
 			p = p[1 : len(p)-1]
 		}
 	}
-	// Undo shell-style backslash escapes from drag & drop.
+	// unescape drag & drop
 	var sb strings.Builder
 	for i := 0; i < len(p); i++ {
 		if p[i] == '\\' && i+1 < len(p) {
@@ -332,7 +331,7 @@ func expandPath(p string) string {
 	return p
 }
 
-// startMediaLoad validates a raw path and begins asynchronous loading.
+// startMediaLoad: async load
 func (a *App) startMediaLoad(raw string) error {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -439,7 +438,7 @@ func (a *App) closeMedia() {
 	a.pushToast("Media closed", 0)
 }
 
-// completeInputPath performs a simple shell-like path completion on Tab.
+// completeInputPath: tab completion
 func (a *App) completeInputPath() {
 	typed := string(a.input.Text[:a.input.Cursor])
 	if typed == "" || strings.HasPrefix(typed, "\"") || strings.HasPrefix(typed, "'") {
@@ -448,7 +447,7 @@ func (a *App) completeInputPath() {
 	if strings.Contains(typed, "file://") {
 		return
 	}
-	// Expand ~ for reading the directory, but remember to restore the prefix.
+	// keep ~ prefix
 	tilde := false
 	rest := typed
 	if rest == "~" {
@@ -491,7 +490,7 @@ func (a *App) completeInputPath() {
 		}
 	}
 	if len(completed) <= len(base) {
-		// Ambiguous with no additional common prefix; do nothing.
+		// ambiguous
 		return
 	}
 	newTyped := dir + completed
@@ -505,12 +504,12 @@ func (a *App) completeInputPath() {
 			} else if newTyped == h {
 				newTyped = "~"
 			} else if strings.HasPrefix(newTyped, h) {
-				// keep absolute
+
 			}
 		}
 	}
 	rs := []rune(newTyped)
-	// Replace the completed portion, keeping any text after the cursor.
+	// replace completed part
 	tail := append([]rune(nil), a.input.Text[a.input.Cursor:]...)
 	a.input.Text = append(rs, tail...)
 	a.input.Cursor = len(rs)
@@ -530,10 +529,37 @@ func commonPrefix(a, b string) string {
 	return string(ra[:i])
 }
 
-// formatSpeed renders the animation speed compactly ("1×", "1.25×").
+// formatSpeed
 func formatSpeed(s float64) string {
 	if s == float64(int(s)) {
 		return fmt.Sprintf("%.0f×", s)
 	}
 	return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.2f", s), "0"), ".") + "×"
+}
+
+// logoLabel
+func logoLabel(key string) string {
+	switch key {
+	case "openfetch":
+		return "OpenFetch Monogram"
+	case "arch":
+		return "Arch Emblem"
+	case "debian":
+		return "Debian Swirl"
+	case "ubuntu":
+		return "Ubuntu Circle"
+	case "mint":
+		return "Linux Mint"
+	case "fedora":
+		return "Fedora Infinity"
+	case "manjaro":
+		return "Manjaro Emblem"
+	case "nixos":
+		return "NixOS Snowflake"
+	case "cube":
+		return "Media HoloCube"
+	case "custom":
+		return "Custom Image"
+	}
+	return key
 }

@@ -15,7 +15,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -63,14 +62,14 @@ type Info struct {
 	Locale string
 }
 
-// CPUSampler computes CPU utilisation between successive /proc/stat reads.
+// CPUSampler
 type CPUSampler struct {
 	prevTotal uint64
 	prevIdle  uint64
 	hasPrev   bool
 }
 
-// NewCPUSampler creates a sampler primed with the current counters.
+// NewCPUSampler
 func NewCPUSampler() *CPUSampler {
 	s := &CPUSampler{}
 	s.prime()
@@ -84,8 +83,7 @@ func (s *CPUSampler) prime() {
 	}
 }
 
-// Sample returns CPU utilisation in percent over the interval since the last
-// sample (or since construction).
+// Sample
 func (s *CPUSampler) Sample() float64 {
 	total, idle, ok := readCPUTimes()
 	if !ok {
@@ -134,8 +132,7 @@ func readCPUTimes() (total, idle uint64, ok bool) {
 	return total, idle, true
 }
 
-// Collect gathers a complete snapshot. It takes roughly 100-300 ms because of
-// a short CPU sampling window and a few quick version queries.
+// Collect: snapshot
 func Collect() Info {
 	var i Info
 	i.User = currentUser()
@@ -156,7 +153,7 @@ func Collect() Info {
 	i.GPU = detectGPU()
 	i.Locale = detectLocale()
 	i.LocalIP, i.Iface = detectNetwork()
-	i.DiskMount = "/"
+	i.DiskMount = defaultDiskMount()
 
 	sampler := NewCPUSampler()
 	time.Sleep(110 * time.Millisecond)
@@ -165,7 +162,7 @@ func Collect() Info {
 	return i
 }
 
-// Refresh updates dynamic fields (uptime, load, memory, swap, disk, battery).
+// Refresh
 func (i *Info) Refresh() {
 	i.UptimeSec = readUptime()
 	readMemory(i)
@@ -174,7 +171,7 @@ func (i *Info) Refresh() {
 	i.LoadAvg = readLoadAvg()
 }
 
-// RefreshDynamic updates everything that can change between plugin refreshes.
+// RefreshDynamic
 func (i *Info) RefreshDynamic(s *CPUSampler) {
 	i.Refresh()
 	if s != nil {
@@ -189,95 +186,15 @@ func currentUser() string {
 	if u := os.Getenv("LOGNAME"); u != "" {
 		return u
 	}
+	if u := os.Getenv("USERNAME"); u != "" {
+		return u
+	}
 	if out, err := exec.Command("id", "-un").Output(); err == nil {
 		if s := strings.TrimSpace(string(out)); s != "" {
 			return s
 		}
 	}
 	return "user"
-}
-
-func readOSRelease() string {
-	data, err := os.ReadFile("/etc/os-release")
-	if err != nil {
-		if data, err = os.ReadFile("/usr/lib/os-release"); err != nil {
-			return "Linux"
-		}
-	}
-	vals := map[string]string{}
-	for _, line := range strings.Split(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		k, v, ok := strings.Cut(line, "=")
-		if !ok {
-			continue
-		}
-		v = strings.TrimSpace(v)
-		v = strings.Trim(v, `"'`)
-		vals[k] = v
-	}
-	if name := vals["PRETTY_NAME"]; name != "" {
-		return name
-	}
-	if name := vals["NAME"]; name != "" {
-		if ver := vals["VERSION_ID"]; ver != "" {
-			return name + " " + ver
-		}
-		return name
-	}
-	return "Linux"
-}
-
-func unameRelease() string {
-	var u syscall.Utsname
-	if err := syscall.Uname(&u); err != nil {
-		return "unknown"
-	}
-	return charsToString(u.Release[:])
-}
-
-func unameMachine() string {
-	var u syscall.Utsname
-	if err := syscall.Uname(&u); err == nil {
-		if s := charsToString(u.Machine[:]); s != "" {
-			return s
-		}
-	}
-	switch runtime.GOARCH {
-	case "amd64":
-		return "x86_64"
-	case "arm64":
-		return "aarch64"
-	case "386":
-		return "i686"
-	}
-	return runtime.GOARCH
-}
-
-func charsToString(ca []int8) string {
-	b := make([]byte, 0, len(ca))
-	for _, c := range ca {
-		if c == 0 {
-			break
-		}
-		b = append(b, byte(c))
-	}
-	return string(b)
-}
-
-func readUptime() float64 {
-	data, err := os.ReadFile("/proc/uptime")
-	if err != nil {
-		return 0
-	}
-	fields := strings.Fields(string(data))
-	if len(fields) == 0 {
-		return 0
-	}
-	v, _ := strconv.ParseFloat(fields[0], 64)
-	return v
 }
 
 func readPackages() string {
@@ -373,6 +290,9 @@ func xfceTerminalVersion() string {
 func detectShell() string {
 	sh := os.Getenv("SHELL")
 	if sh == "" {
+		if name := platformShell(); name != "" {
+			return name
+		}
 		return "sh"
 	}
 	base := filepath.Base(sh)
@@ -414,6 +334,9 @@ var terminalNames = []struct{ match, name string }{
 }
 
 func detectTerminal() string {
+	if os.Getenv("WT_SESSION") != "" {
+		return "Windows Terminal"
+	}
 	// Explicit environment hints first.
 	if tp := os.Getenv("TERM_PROGRAM"); tp != "" {
 		switch strings.ToLower(tp) {
@@ -607,7 +530,7 @@ func detectResolution() string {
 func readCPU() (model string, freqGHz float64, threads, cores int) {
 	data, err := os.ReadFile("/proc/cpuinfo")
 	if err != nil {
-		return "Unknown CPU", 0, runtime.NumCPU(), runtime.NumCPU()
+		return platformCPU()
 	}
 	type coreKey struct{ phys, core string }
 	seen := map[coreKey]bool{}
@@ -840,6 +763,15 @@ func readMeminfo() map[string]uint64 {
 
 func readMemory(i *Info) {
 	m := readMeminfo()
+	if len(m) == 0 {
+		if total, avail, swapTotal, swapUsed, ok := platformMemory(); ok {
+			i.MemTotal = total
+			i.MemUsed = total - avail
+			i.SwapTotal = swapTotal
+			i.SwapUsed = swapUsed
+			return
+		}
+	}
 	total := m["MemTotal"]
 	avail, ok := m["MemAvailable"]
 	if !ok {
@@ -857,13 +789,10 @@ func readMemory(i *Info) {
 }
 
 func readDisk(i *Info) {
-	var st syscall.Statfs_t
-	if err := syscall.Statfs(i.DiskMount, &st); err != nil {
+	total, free, ok := platformDisk(i.DiskMount)
+	if !ok {
 		return
 	}
-	bsize := uint64(st.Bsize)
-	total := st.Blocks * bsize
-	free := st.Bavail * bsize
 	if free > total {
 		free = total
 	}
@@ -900,6 +829,9 @@ func detectLocale() string {
 		if v := os.Getenv(k); v != "" {
 			return v
 		}
+	}
+	if l := platformLocale(); l != "" {
+		return l
 	}
 	return "C"
 }
@@ -948,9 +880,11 @@ func detectNetwork() (ip, iface string) {
 	return "", ""
 }
 
-// DistroID returns a lowercase identifier such as "arch" derived from
-// /etc/os-release, falling back to the distro name.
+// DistroID
 func DistroID() string {
+	if runtime.GOOS == "windows" {
+		return "windows"
+	}
 	data, err := os.ReadFile("/etc/os-release")
 	if err != nil {
 		return ""

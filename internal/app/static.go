@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"openfetch/internal/config"
+	"openfetch/internal/logo3d"
 	"openfetch/internal/media"
 	"openfetch/internal/plugin"
 	"openfetch/internal/render"
@@ -80,7 +81,6 @@ func RenderOnce(opts Options, cfg config.Config, cfgPath string, w, h int, color
 	a.introStart = now.Add(-2 * time.Second)
 	a.introActive = false
 	a.simTime = 0.9
-	a.fpsEMA = float64(a.cfg.FPS)
 	a.runPluginsSync()
 	if a.startupMedia != "" {
 		ms, err := a.loadMediaSync(a.startupMedia)
@@ -252,17 +252,15 @@ func ListThemes(opts Options, cfg config.Config, color bool) string {
 
 // ListLogos returns available logo choices.
 func ListLogos() string {
-	return `Available 3D logos (use --logo <key> or press L inside OpenFetch):
-
-  openfetch   OpenFetch monogram — glossy extruded 3D "OF" (default)
-  arch        Arch-style 3D emblem (animated)
-
-You can also pass any still image as a custom logo:
-
-  openfetch --logo ~/Pictures/avatar.png
-
-Custom logos are cycled together with the built-ins using L.
-`
+	var sb strings.Builder
+	sb.WriteString("Available 3D logos (use --logo <key> or press L inside OpenFetch):\n\n")
+	for _, k := range logo3d.BuiltinLogos {
+		fmt.Fprintf(&sb, "  %-10s %s\n", k, logoLabel(k))
+	}
+	sb.WriteString("\nYou can also pass any still image as a custom logo:\n\n")
+	sb.WriteString("  openfetch --logo ~/Pictures/avatar.png\n\n")
+	sb.WriteString("Custom logos are cycled together with the built-ins using L.\n")
+	return sb.String()
 }
 
 // ListPlugins inspects plugin directories and lists every manifest without

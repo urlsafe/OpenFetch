@@ -53,7 +53,8 @@ MEDIA
 APPEARANCE
       --theme NAME        Theme key: aurora, sunset, ocean, matrix, violet, mono,
                           + any JSON file in ~/.config/openfetch/themes/
-      --logo NAME|PATH    "openfetch", "arch" or a path to a custom image
+      --logo NAME|PATH    "openfetch", "arch", "debian", "ubuntu", "mint",
+                          "fedora", "manjaro", "nixos" or a custom image path
       --accent #rrggbb    Override the theme accent and logo gradient
       --border STYLE      rounded | single | double | heavy
       --fps N             Animation frame rate (5–60, default 30)
@@ -78,8 +79,13 @@ OTHER
 
 INSIDE OPENFETCH
   P photo/video · Tab Info/Media · M 3D HoloCube · T theme · L logo · S particles
-  B border · I density · + / - speed · Space pause · ←/→ seek · R restart
-  X close media · F focus mode · G plugins · ? help · Q quit
+  B border · I density · + / - speed · 0 reset view · Space pause · ←/→ seek
+  R restart · X close media · F focus mode · G plugins · ? help · Q quit
+
+MOUSE
+  Click footer buttons, stage or player to pause, drag stage to rotate,
+  wheel to zoom, drag the progress bar to seek
+
 
 FILES
   ~/.config/openfetch/config.json    preferences

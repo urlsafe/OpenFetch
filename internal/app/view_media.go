@@ -11,7 +11,7 @@ import (
 	"openfetch/internal/theme"
 )
 
-// frame returns the currently displayable frame for a media state.
+// media frame
 func (m *MediaState) Frame() *media.Frame {
 	if m == nil {
 		return nil
@@ -54,8 +54,7 @@ func (a *App) mediaDetailsHeight(h int) (playerH, detailsH int) {
 	return
 }
 
-// drawPlayerCard renders a framed photo/video viewport and returns its interior
-// origin, useful for callers that need to position overlays.
+// drawPlayerCard: media viewport
 func (a *App) drawPlayerCard(b *render.Buffer, x, y, w, h int, titleSuffix string) {
 	if w < 6 || h < 4 || a.ms == nil {
 		return
@@ -82,38 +81,38 @@ func (a *App) drawPlayerCard(b *render.Buffer, x, y, w, h int, titleSuffix strin
 	render.DrawCardStyled(b, x, y, w, h, th.Panel, th.Bg, th.Border, left, right, a.border)
 
 	cols, rows := w-2, h-2
-	pw, ph := cols, rows*2
-	if pw < 2 || ph < 2 {
+	pw, ph := cols*2, rows*2
+	if pw < 4 || ph < 4 {
 		return
 	}
 	if len(a.playerPix) != pw*ph {
 		a.playerPix = make([]render.Color, pw*ph)
 	}
 	pix := a.playerPix
-	fillSceneBackdrop(pix, pw, ph, th, 0)
-	// Subtle dark vignette so the media stands out.
+	fillSceneBackdrop(pix, pw, ph, th, 2)
 	fr := a.ms.Frame()
 	if fr != nil {
-		mx := 2
+		mx := 3
 		my := 2
-		if pw < 24 {
-			mx = 1
+		if pw < 32 {
+			mx = 2
 		}
 		if ph < 16 {
 			my = 1
 		}
 		boxW, boxH := pw-2*mx, ph-2*my
-		dw, dh := fitSize(fr.W, fr.H, boxW, boxH)
+		dw, dh := fitSizeAspect(fr.W, fr.H, boxW, boxH)
 		dx := mx + (boxW-dw)/2
 		dy := my + (boxH-dh)/2
 		blitFrame(pix, pw, ph, fr, dx, dy, dw, dh)
 	}
-	render.DrawHalfBlocks(b, x+1, y+1, cols, rows, pix, pw)
+	render.DrawQuadrants(b, x+1, y+1, cols, rows, pix, pw)
+	a.addHit(hitRect{kind: "player", x0: x + 1, y0: y + 1, x1: x + w - 2, y1: y + h - 2})
 
-	// Overlay badges (drawn as cells on top of the pixels).
+	// overlay badges
 	ix, iy := x+1, y+1
 	if iy < b.H && cols >= 8 {
-		// Top-left: media kind or paused state.
+		// kind badge
 		label := "◆ PHOTO"
 		fg := th.Accent2
 		if meta.IsVideo {
@@ -129,21 +128,21 @@ func (a *App) drawPlayerCard(b *render.Buffer, x, y, w, h int, titleSuffix strin
 		if pw1+4 <= cols {
 			render.Pill(b, ix+1, iy, label, fg, th.Bg, render.Bold)
 		}
-		// Top-right: filename.
+		// filename
 		maxName := cols - pw1 - 6
 		if maxName >= 6 {
 			name := render.MiddleTruncate(meta.Name, maxName)
 			nx := ix + cols - 1 - render.RuneLen(name)
 			if nx > ix+pw1+2 {
 				b.Text(nx, iy, name, th.Text, th.Bg, render.Bold)
-				// small accent marker before the name
+				// marker
 				b.Set(nx-2, iy, '▸', th.Accent, th.Bg, 0)
 			}
 		}
 	}
 }
 
-func progressRow(b *render.Buffer, x, y, w int, pl *media.Player, duration float64, th theme.Theme, t float64) {
+func (a *App) progressRow(b *render.Buffer, x, y, w int, pl *media.Player, duration float64, th theme.Theme, t float64) {
 	if pl == nil || w < 16 {
 		return
 	}
@@ -161,13 +160,16 @@ func progressRow(b *render.Buffer, x, y, w int, pl *media.Player, duration float
 	} else {
 		frac = pos / duration
 	}
+	if a.seekDragging {
+		frac = a.seekFrac
+	}
 	if frac < 0 {
 		frac = 0
 	}
 	if frac > 1 {
 		frac = 1
 	}
-	// Left: play / pause indicator + current time.
+	// time
 	icon := '▶'
 	iconColor := th.Good
 	if paused {
@@ -181,7 +183,7 @@ func progressRow(b *render.Buffer, x, y, w int, pl *media.Player, duration float
 	curX := x + 2
 	curW := render.RuneLen(curStr)
 	durW := render.RuneLen(durStr)
-	// Align times using the wider of current/duration widths.
+	// time widths
 	timeW := curW
 	if durW > timeW {
 		timeW = durW
@@ -191,15 +193,21 @@ func progressRow(b *render.Buffer, x, y, w int, pl *media.Player, duration float
 	trackEnd := x + w - durW - 1
 	trackW := trackEnd - trackX
 	if trackW < 6 {
-		// Not enough room: just show times.
+		// compact times
 		b.TextMax(x+w-durW, y, durW, durStr, th.Dim, th.Bg, 0)
 		return
 	}
 	b.Text(x+w-durW, y, durStr, th.Dim, th.Bg, 0)
+	a.addHit(hitRect{kind: "seek", x0: trackX, y0: y, x1: trackX + trackW - 1, y1: y, trackX: trackX, trackW: trackW})
 	knob := int(frac * float64(trackW-1))
+	hover := a.mouseOver(trackX, y, trackX+trackW-1, y) || a.seekDragging
 	for i := 0; i < trackW; i++ {
 		if i == knob {
-			b.Set(trackX+i, y, '●', th.Text, th.Bg, render.Bold)
+			glyph := '●'
+			if hover {
+				glyph = '◆'
+			}
+			b.Set(trackX+i, y, glyph, th.Text, th.Bg, render.Bold)
 			continue
 		}
 		if i < knob {
@@ -215,7 +223,7 @@ func progressRow(b *render.Buffer, x, y, w int, pl *media.Player, duration float
 	}
 }
 
-// drawRichHints draws a row of "KEY  description" pairs, clipped to maxW.
+// drawRichHints: hint row
 func drawRichHints(b *render.Buffer, x, y, maxW int, pairs [][2]string, th theme.Theme) {
 	end := x + maxW
 	cx := x
@@ -237,8 +245,7 @@ func drawRichHints(b *render.Buffer, x, y, maxW int, pairs [][2]string, th theme
 	}
 }
 
-// drawMediaDetails renders metadata, playback controls and a compact system
-// snapshot below the player card.
+// drawMediaDetails: metadata + controls
 func (a *App) drawMediaDetails(b *render.Buffer, x, y, w, h int) {
 	if a.ms == nil || w < 12 || h <= 0 {
 		return
@@ -247,7 +254,7 @@ func (a *App) drawMediaDetails(b *render.Buffer, x, y, w, h int) {
 	meta := a.ms.Meta
 	line := 0
 
-	// Title line: accent bar + file name + metadata.
+	// title
 	b.Set(x, y+line, '▎', th.Accent3, th.Bg, 0)
 	nameMax := w - 2
 	name := meta.Name
@@ -268,14 +275,14 @@ func (a *App) drawMediaDetails(b *render.Buffer, x, y, w, h int) {
 	}
 	line++
 
-	// Blank spacer.
+	// spacer
 	line++
 	if line >= h {
 		return
 	}
 
 	if meta.IsVideo && a.ms.Player != nil {
-		progressRow(b, x, y+line, w, a.ms.Player, meta.Duration, th, a.simTime)
+		a.progressRow(b, x, y+line, w, a.ms.Player, meta.Duration, th, a.simTime)
 		line++
 		if line < h {
 			pauseLabel := "pause"
@@ -288,7 +295,7 @@ func (a *App) drawMediaDetails(b *render.Buffer, x, y, w, h int) {
 			line++
 		}
 	} else {
-		// Photo tip line.
+		// tip
 		tip1 := "◆ Rotate this photo on a 3D HoloCube"
 		tip2 := " — press M"
 		if render.RuneLen(tip1) <= w {
@@ -309,11 +316,11 @@ func (a *App) drawMediaDetails(b *render.Buffer, x, y, w, h int) {
 		}
 	}
 
-	// Ensure a blank line before the snapshot when space allows.
+	// gap
 	if line < h {
 		line++
 	}
-	// Section header.
+	// header
 	if line < h {
 		b.Set(x, y+line, '▎', th.Accent, th.Bg, 0)
 		b.Text(x+2, y+line, "SYSTEM SNAPSHOT", th.Muted, th.Bg, render.Bold)
@@ -326,7 +333,7 @@ func (a *App) drawMediaDetails(b *render.Buffer, x, y, w, h int) {
 	if line >= h {
 		return
 	}
-	// Two-column compact facts.
+	// facts
 	inf := a.info
 	colGap := 2
 	colW := (w - colGap) / 2
@@ -380,29 +387,27 @@ func (a *App) drawMediaPanel(b *render.Buffer, x, y, w, h int) {
 	a.drawMediaDetails(b, x, y+playerH, w, h-playerH)
 }
 
-// drawMediaView renders the split view: 3D stage on the left, media player and
-// system snapshot on the right.
+// drawMediaView: media layout
 func (a *App) drawMediaView(b *render.Buffer, L layout) {
 	a.drawHeader(b, L)
-	a.drawStageCard(b, L.leftX, L.leftY, L.leftW, L.leftH, false)
+	a.drawStage(b, L.leftX, L.leftY, L.leftW, L.leftH)
 	a.drawMediaPanel(b, L.rightX, L.rightY, L.rightW, L.rightH)
 	a.drawFooter(b, L, L.footerY)
 }
 
-// drawZenView renders focus mode, either the enlarged 3D stage or a fullscreen
-// media player.
+// drawZenView: focus mode
 func (a *App) drawZenView(b *render.Buffer, L layout) {
 	th := a.th
 	if L.mediaZen && a.ms != nil {
 		a.drawPlayerCard(b, L.zenX, L.zenY, L.zenW, L.zenH, "")
 		if a.ms.Player != nil {
-			progressRow(b, L.mx, L.mediaControlsY, L.contentW, a.ms.Player, a.ms.Meta.Duration, th, a.simTime)
+			a.progressRow(b, L.mx, L.mediaControlsY, L.contentW, a.ms.Player, a.ms.Meta.Duration, th, a.simTime)
 		} else {
 			b.Text(L.mx, L.mediaControlsY, "◆ Still image — press M to render it on the 3D HoloCube, or Esc to exit focus.", th.Dim, th.Bg, 0)
 		}
 		a.drawFooter(b, L, L.mediaHintsY)
 		return
 	}
-	a.drawStageCard(b, L.zenX, L.zenY, L.zenW, L.zenH, true)
+	a.drawStage(b, L.zenX, L.zenY, L.zenW, L.zenH)
 	a.drawFooter(b, L, L.zenFooterY)
 }

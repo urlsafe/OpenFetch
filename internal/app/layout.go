@@ -20,7 +20,6 @@ type layout struct {
 	footerY  int
 	zen      bool
 
-	// Main dashboard regions.
 	stacked bool
 	leftX   int
 	leftY   int
@@ -31,7 +30,6 @@ type layout struct {
 	rightW  int
 	rightH  int
 
-	// Focus (zen) mode geometry.
 	zenX, zenY, zenW, zenH int
 	zenFooterY             int
 	mediaControlsY         int
@@ -53,6 +51,7 @@ func (a *App) computeLayout(W, H int) layout {
 	}
 	if contentW < 20 {
 		contentW = 20
+		mx = 0
 	}
 	L.mx, L.contentW = mx, contentW
 
@@ -63,7 +62,7 @@ func (a *App) computeLayout(W, H int) layout {
 	L.headerY = top
 	L.dividerY = L.headerY + 1
 	if H >= 28 {
-		L.contentY = L.dividerY + 2
+		L.contentY = L.dividerY + 1
 	} else {
 		L.contentY = L.dividerY + 1
 	}
@@ -79,62 +78,44 @@ func (a *App) computeLayout(W, H int) layout {
 
 	if a.zen {
 		L.zen = true
-		zy := 1
-		if H < 18 {
-			zy = 0
-		}
-		L.zenY = zy
-		L.zenFooterY = H - 1
 		if a.view == viewMedia && a.ms != nil && !a.cube {
 			L.mediaZen = true
+			zy := 1
+			if H < 18 {
+				zy = 0
+			}
+			L.zenY = zy
 			L.zenX = mx
 			L.zenW = contentW
 			L.zenH = H - 3 - zy
 			if L.zenH < 4 {
-				L.zenH = maxInt(4, H-zy)
-				L.zenH = minInt(L.zenH, maxInt(4, H-zy-1))
+				L.zenH = 4
 			}
 			L.mediaControlsY = zy + L.zenH
-			L.mediaHintsY = L.mediaControlsY + 1
 			if L.mediaControlsY >= H {
 				L.mediaControlsY = H - 1
 			}
+			L.mediaHintsY = L.mediaControlsY + 1
 			if L.mediaHintsY >= H {
 				L.mediaHintsY = H - 1
 			}
 			L.zenFooterY = H - 1
 			return L
 		}
-		// Stage focus: make the pixel canvas as close to square as possible.
-		zh := H - 1 - zy
-		if zh < 3 {
-			zh = 3
+		// stacked layout
+		L.zenX, L.zenY, L.zenW = 0, 0, W
+		L.zenH = H - 1
+		if L.zenH < 3 {
+			L.zenH = 3
 		}
-		interiorRows := zh - 2
-		maxInteriorCols := contentW - 2
-		if maxInteriorCols < 8 {
-			maxInteriorCols = 8
-		}
-		interiorCols := 2 * interiorRows
-		if interiorCols > maxInteriorCols {
-			interiorCols = maxInteriorCols
-		}
-		if interiorCols < 8 {
-			interiorCols = 8
-		}
-		zw := interiorCols + 2
-		L.zenW, L.zenH = zw, zh
-		L.zenX = (W - zw) / 2
-		if L.zenX < 0 {
-			L.zenX = 0
-		}
+		L.zenFooterY = H - 1
 		return L
 	}
 
 	L.stacked = contentW < 84
 	if L.stacked {
 		L.leftX, L.leftY, L.leftW = mx, L.contentY, contentW
-		stageH := L.contentH * 42 / 100
+		stageH := L.contentH * 45 / 100
 		if stageH < 7 {
 			stageH = 7
 		}
@@ -155,9 +136,9 @@ func (a *App) computeLayout(W, H int) layout {
 		return L
 	}
 
-	gap := 2
+	gap := 3
 	if contentW < 112 {
-		gap = 1
+		gap = 2
 	}
 	leftW := int(math.Round(float64(contentW) * 0.42))
 	if contentW < 112 {
@@ -205,17 +186,14 @@ func maxInt(a, b int) int {
 	return b
 }
 
-// fitSize returns dimensions that fit srcW x srcH inside boxW x boxH while
-// preserving aspect ratio.
+// fitSize: square-pixel fit
 func fitSize(srcW, srcH, boxW, boxH int) (int, int) {
 	if srcW <= 0 || srcH <= 0 || boxW <= 0 || boxH <= 0 {
 		return 0, 0
 	}
-	sw, sh := float64(srcW), float64(srcH)
-	bw, bh := float64(boxW), float64(boxH)
-	scale := math.Min(bw/sw, bh/sh)
-	dw := int(math.Round(sw * scale))
-	dh := int(math.Round(sh * scale))
+	scale := math.Min(float64(boxW)/float64(srcW), float64(boxH)/float64(srcH))
+	dw := int(math.Round(float64(srcW) * scale))
+	dh := int(math.Round(float64(srcH) * scale))
 	if dw < 1 {
 		dw = 1
 	}
@@ -231,15 +209,22 @@ func fitSize(srcW, srcH, boxW, boxH int) (int, int) {
 	return dw, dh
 }
 
-// blitFrame draws fr scaled with bilinear filtering into the destination
-// rectangle (dx,dy,dw,dh) of a pixel canvas. Out-of-bounds pixels are clipped.
+// fitSizeAspect: quadrant sub-pixel fit
+func fitSizeAspect(srcW, srcH, boxW, boxH int) (int, int) {
+	lw := boxW / 2
+	if lw < 1 {
+		lw = 1
+	}
+	dw, dh := fitSize(srcW, srcH, lw, boxH)
+	return dw * 2, dh
+}
+
 func blitFrame(dst []render.Color, dstW, dstH int, fr *media.Frame, dx, dy, dw, dh int) {
 	if fr == nil || fr.W <= 0 || fr.H <= 0 || dw <= 0 || dh <= 0 {
 		return
 	}
 	sw, sh := fr.W, fr.H
 	rgb := fr.RGB
-	// Precompute horizontal sample positions and weights.
 	x0s := make([]int, dw)
 	x1s := make([]int, dw)
 	wxs := make([]float64, dw)
@@ -313,9 +298,13 @@ func clampU8(v float64) uint8 {
 	return uint8(v + 0.5)
 }
 
-// fillSceneBackdrop paints OpenFetch's signature deep-space gradient.
-func fillSceneBackdrop(pix []render.Color, W, H int, th theme.Theme, t float64) {
-	hw, hh := float64(W)*0.5, float64(H)*0.5
+// fillSceneBackdrop: space background
+func fillSceneBackdrop(pix []render.Color, W, H int, th theme.Theme, subX float64) {
+	if subX < 1 {
+		subX = 1
+	}
+	lw := float64(W) / subX
+	hw, hh := lw*0.5, float64(H)*0.5
 	top := render.Mix(th.Panel, th.Bg, 0.25)
 	bot := render.Mix(th.Bg, th.BgAlt, 0.6)
 	for y := 0; y < H; y++ {
@@ -324,7 +313,8 @@ func fillSceneBackdrop(pix []render.Color, W, H int, th theme.Theme, t float64) 
 		dy := (float64(y) + 0.5 - hh) / (float64(H) * 0.62)
 		row := y * W
 		for x := 0; x < W; x++ {
-			dx := (float64(x) + 0.5 - hw) / (float64(W) * 0.62)
+			xl := (float64(x) + 0.5) / subX
+			dx := (xl - hw) / (lw * 0.62)
 			rad := dx*dx + dy*dy
 			c := base
 			if rad < 5.0 {
@@ -336,11 +326,14 @@ func fillSceneBackdrop(pix []render.Color, W, H int, th theme.Theme, t float64) 
 	}
 }
 
-// renderCustomLogoPix renders a user-supplied image as the stage logo with a
-// softly animated starfield backdrop.
-func renderCustomLogoPix(pix []render.Color, W, H int, fr *media.Frame, th theme.Theme, t float64) {
-	fillSceneBackdrop(pix, W, H, th, t)
-	// A handful of twinkling stars to keep the stage alive.
+// renderCustomLogoPix: custom image logo
+func renderCustomLogoPix(pix []render.Color, W, H int, fr *media.Frame, th theme.Theme, t, zoom, subX float64) {
+	if subX < 1 {
+		subX = 1
+	}
+	fillSceneBackdrop(pix, W, H, th, subX)
+	steps := int(subX + 0.5)
+	lw := W / steps
 	for i := 0; i < 34; i++ {
 		h := uint32(i*2654435761 + 97)
 		h ^= h << 13
@@ -348,147 +341,89 @@ func renderCustomLogoPix(pix []render.Color, W, H int, fr *media.Frame, th theme
 		h ^= h << 5
 		nx := float64((h>>8)%10000) / 10000.0
 		ny := float64((h>>3)%10000) / 10000.0
-		phase := float64(i) * 0.77
-		tw := 0.5 + 0.5*math.Sin(t*(0.6+float64(i%5)*0.23)+phase)
-		px := int(nx * float64(W-1))
-		py := int(ny * float64(H-1))
+		tw := 0.5 + 0.5*math.Sin(t*(0.6+float64(i%5)*0.23)+float64(i)*0.77)
+		lx := int(nx * float64(lw-1))
+		ly := int(ny * float64(H-1))
 		col := render.Mix(th.Accent, th.Text, 0.5)
 		if i%3 == 0 {
 			col = th.Accent3
 		}
 		a := (0.15 + 0.55*tw*tw) * 0.65
-		idx := py*W + px
-		if idx >= 0 && idx < len(pix) {
-			pix[idx] = pix[idx].Add(col, a)
+		for dx := 0; dx < steps; dx++ {
+			px := lx*steps + dx
+			idx := ly*W + px
+			if px >= 0 && px < W && idx >= 0 && idx < len(pix) {
+				pix[idx] = pix[idx].Add(col, a)
+			}
 		}
 	}
 	if fr == nil {
 		return
 	}
-	mx := maxInt(1, W/14)
-	my := maxInt(1, H/14)
-	bw, bh := W-2*mx, H-2*my
-	if bw < 1 || bh < 1 {
-		return
+	mx := maxInt(2, W/14)
+	my := maxInt(2, H/14)
+	boxW, boxH := W-2*mx, H-2*my
+	if zoom > 0 && zoom != 1 {
+		boxW = int(float64(boxW) * zoom)
+		boxH = int(float64(boxH) * zoom)
+		if boxW > W-2 {
+			boxW = W - 2
+		}
+		if boxH > H-2 {
+			boxH = H - 2
+		}
 	}
-	dw, dh := fitSize(fr.W, fr.H, bw, bh)
+	dw, dh := fitSizeAspect(fr.W, fr.H, boxW, boxH)
 	dx := (W - dw) / 2
 	dy := (H - dh) / 2
-	// Darken behind the image slightly so it sits on the backdrop.
 	blitFrame(pix, W, H, fr, dx, dy, dw, dh)
 }
 
-// drawStageCard renders the 3D stage card (or custom image) at the given cell
-// rectangle.
-func (a *App) drawStageCard(b *render.Buffer, x, y, w, h int, forZen bool) {
-	if w < 4 || h < 3 {
+// drawStage: 3d logo viewport
+func (a *App) drawStage(b *render.Buffer, x, y, cols, rows int) {
+	if cols < 2 || rows < 2 {
 		return
 	}
-	ix, iy := x+1, y+1
-	cols, rows := w-2, h-2
-	pw, ph := cols, rows*2
-
+	pw, ph := cols*2, rows*2
 	cube := a.cube && a.ms != nil
-	logoKey := ""
-	custom := false
-	if !cube {
-		logoKey = a.currentLogoKey()
-		custom = logoKey == "custom"
-	}
+	logoKey := a.currentLogoKey()
+	custom := !cube && logoKey == "custom" && a.customLogo != nil
 
-	// Titles.
-	var left []render.Span
-	var right []render.Span
-	live := false
-	pausedState := false
-	if cube {
-		left = []render.Span{
-			render.Sp("3D HOLOCUBE", a.th.Accent, a.th.Bg, render.Bold),
-			render.Sp(" · ", a.th.Muted, a.th.Bg, 0),
-			render.Sp("Media Texture", a.th.Dim, a.th.Bg, 0),
-		}
-		if a.ms.Player != nil && a.ms.Player.Paused() {
-			pausedState = true
-		} else if a.paused {
-			pausedState = true
-		}
-	} else if custom {
-		left = []render.Span{
-			render.Sp("CUSTOM LOGO", a.th.Accent, a.th.Bg, render.Bold),
-			render.Sp(" · ", a.th.Muted, a.th.Bg, 0),
-			render.Sp("Image", a.th.Dim, a.th.Bg, 0),
-		}
-	} else if logoKey == "arch" {
-		left = []render.Span{
-			render.Sp("3D LOGO", a.th.Accent, a.th.Bg, render.Bold),
-			render.Sp(" · ", a.th.Muted, a.th.Bg, 0),
-			render.Sp("Arch Emblem", a.th.Dim, a.th.Bg, 0),
-		}
-	} else {
-		left = []render.Span{
-			render.Sp("3D LOGO", a.th.Accent, a.th.Bg, render.Bold),
-			render.Sp(" · ", a.th.Muted, a.th.Bg, 0),
-			render.Sp("OpenFetch Monogram", a.th.Dim, a.th.Bg, 0),
-		}
-	}
-	if !cube && a.paused {
-		pausedState = true
-	}
-	if pausedState {
-		right = []render.Span{render.Sp("❚❚ PAUSED", a.th.Warn, a.th.Bg, render.Bold)}
-	} else {
-		live = true
-		fps := a.displayFPS()
-		right = []render.Span{
-			render.Sp("● LIVE", a.th.Good, a.th.Bg, render.Bold),
-			render.Sp(" · ", a.th.Muted, a.th.Bg, 0),
-			render.Sp(fps+" FPS", a.th.Dim, a.th.Bg, 0),
-		}
-		_ = cube
-	}
-	style := a.border
-	render.DrawCardStyled(b, x, y, w, h, a.th.Panel, a.th.Bg, a.th.Border, left, right, style)
-
-	// Scene pixels.
-	a.scenePixW, a.scenePixH = pw, ph
-	a.scene.Th = a.th
 	introScale, introFade := 1.0, 1.0
 	if a.introActive {
 		ip := render.EaseOutCubic(a.introProgress())
-		introScale = 0.84 + 0.16*ip
-		introFade = 0.2 + 0.8*ip
+		introScale = 0.86 + 0.14*ip
+		introFade = 0.25 + 0.75*ip
 	}
 	var pix []render.Color
-	if custom && !cube {
-		if a.customLogoPix == nil || len(a.customLogoPix) != pw*ph {
+	if custom {
+		if len(a.customLogoPix) != pw*ph {
 			a.customLogoPix = make([]render.Color, pw*ph)
 		}
-		renderCustomLogoPix(a.customLogoPix, pw, ph, a.customLogo, a.th, a.simTime)
+		renderCustomLogoPix(a.customLogoPix, pw, ph, a.customLogo, a.th, a.simTime, a.zoom, 2)
 		pix = a.customLogoPix
-		if a.introActive && introFade < 1 {
+		if introFade < 1 {
+			bg := a.th.Bg
 			for i := range pix {
-				pix[i] = render.Mix(a.th.Bg, pix[i], introFade)
+				pix[i] = render.Mix(bg, pix[i], introFade)
 			}
 		}
 	} else {
 		a.scene.Resize(pw, ph)
-		var sampler logo3d.MediaSampler
+		a.scene.Th = a.th
 		mode := logoKey
+		var sampler logo3d.MediaSampler
 		if cube {
 			mode = "cube"
 			if fr := a.ms.Frame(); fr != nil {
 				sampler = fr.Sampler(0.075)
 			}
 		}
-		particles := !a.particlesOff()
 		pix = a.scene.Render(logo3d.Options{
-			Mode: mode, Time: a.simTime, Scale: introScale, Fade: introFade,
-			Particles: particles, Sampler: sampler,
+			Mode: mode, Time: a.simTime, Scale: introScale * a.zoom, Fade: introFade,
+			Particles: a.cfg.Particles, Sampler: sampler, SubX: 2, YawExtra: a.viewYaw,
 		})
 	}
-	render.DrawHalfBlocks(b, ix, iy, cols, rows, pix, pw)
-	_ = live
-	_ = forZen
+	render.DrawQuadrants(b, x, y, cols, rows, pix, pw)
+	a.addHit(hitRect{kind: "stage", x0: x, y0: y, x1: x + cols - 1, y1: y + rows - 1})
 }
-
-func (a *App) particlesOff() bool { return !a.cfg.Particles }

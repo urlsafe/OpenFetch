@@ -6,11 +6,8 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"os/signal"
 	"path/filepath"
-	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"openfetch/internal/config"
@@ -23,7 +20,7 @@ import (
 	"openfetch/internal/theme"
 )
 
-// Options carries command-line overrides and startup switches.
+// cli options
 type Options struct {
 	Image        string
 	Video        string
@@ -53,7 +50,7 @@ const (
 	viewMedia  = 1
 )
 
-// App holds all interactive state.
+// app state
 type App struct {
 	opts     Options
 	cfg      config.Config
@@ -111,6 +108,21 @@ type App struct {
 	loadCh    chan loadResult
 	toasts    []toastItem
 
+	modalX, modalY, modalW, modalH int
+
+	mouseX, mouseY int
+	mouseInside    bool
+	hits           []hitRect
+	zoom           float64
+	viewYaw        float64
+	dragStage      bool
+	dragPlayer     bool
+	dragMoved      bool
+	dragLastX      int
+	seekDragging   bool
+	seekFrac       float64
+	seekHit        hitRect
+
 	initialErrors    []string
 	startupMedia     string
 	pluginLoadErrors []string
@@ -124,14 +136,9 @@ type App struct {
 	winch     chan os.Signal
 	termSig   chan os.Signal
 	quit      bool
-
-	fpsEMA         float64
-	fpsFrames      int
-	fpsWindowStart time.Time
 }
 
-// resolveDirs builds the theme/plugin search path. Later directories override
-// earlier ones when names collide.
+// resolveDirs: search path, later dirs win
 func resolveDirs(sub string, envKey string, cfgDirs, optDirs []string) []string {
 	var dirs []string
 	add := func(d string) {
@@ -141,7 +148,7 @@ func resolveDirs(sub string, envKey string, cfgDirs, optDirs []string) []string 
 		}
 		dirs = append(dirs, d)
 	}
-	// Executable-relative project directories (running from a source checkout).
+	// project dirs
 	if exe, err := os.Executable(); err == nil {
 		if real, err := filepath.EvalSymlinks(exe); err == nil {
 			exe = real
@@ -156,7 +163,7 @@ func resolveDirs(sub string, envKey string, cfgDirs, optDirs []string) []string 
 			add(cand)
 		}
 	}
-	// User config directory.
+	// config dir
 	add(filepath.Join(config.Dir(), sub))
 	if env := os.Getenv(envKey); env != "" {
 		for _, p := range filepath.SplitList(env) {
@@ -171,7 +178,7 @@ func resolveDirs(sub string, envKey string, cfgDirs, optDirs []string) []string 
 			add(q)
 		}
 	}
-	// Deduplicate preserving order.
+	// dedupe
 	seen := map[string]bool{}
 	var out []string
 	for _, d := range dirs {
@@ -188,8 +195,7 @@ func resolveDirs(sub string, envKey string, cfgDirs, optDirs []string) []string 
 	return out
 }
 
-// newCore builds the non-terminal part of the application, shared by the TUI,
-// --once and --json modes. Caller must set now/intro and channels as needed.
+// newCore: shared app setup (tui, --once, --json)
 func newCore(opts Options, cfg config.Config, cfgPath string) *App {
 	a := &App{
 		opts: opts, cfg: cfg, cfgPath: cfgPath, noSave: opts.NoSave,
@@ -197,9 +203,10 @@ func newCore(opts Options, cfg config.Config, cfgPath string) *App {
 		loadCh:   make(chan loadResult, 4),
 		pluginCh: make(chan pluginEvent, 32),
 		view:     viewSystem,
+		zoom:     1,
 		hidden:   map[string]bool{},
 	}
-	// Apply CLI overrides.
+	// cli overrides
 	if opts.Theme != "" {
 		a.cfg.Theme = opts.Theme
 	}
@@ -248,7 +255,7 @@ func newCore(opts Options, cfg config.Config, cfgPath string) *App {
 		a.opts.Accent = a.cfg.Accent
 	}
 
-	// Hidden info fields.
+	// hidden fields
 	for _, f := range a.cfg.HiddenFields {
 		a.hidden[strings.ToLower(strings.TrimSpace(f))] = true
 	}
@@ -263,11 +270,11 @@ func newCore(opts Options, cfg config.Config, cfgPath string) *App {
 		}
 	}
 
-	// System snapshot.
+	// system info
 	a.info = sysinfo.Collect()
 	a.cpuSampler = sysinfo.NewCPUSampler()
 
-	// Themes: built-in + user JSON palettes (custom files may override built-ins).
+	// themes
 	builtin := theme.All()
 	a.themes = append(a.themes, builtin...)
 	themeDirs := resolveDirs("themes", "OPENFETCH_THEME_DIRS", a.cfg.ThemeDirs, opts.ThemeDirs)
@@ -294,14 +301,14 @@ func newCore(opts Options, cfg config.Config, cfgPath string) *App {
 		a.th = theme.ApplyAccent(a.th, a.opts.Accent)
 	}
 
-	// 3D renderer and logo.
+	// 3d logo
 	a.scene = logo3d.New(a.th, 64, 64)
 	a.setupLogo(a.cfg.Logo)
 
-	// Plugins.
+	// plugins
 	a.loadPlugins()
 
-	// Startup media.
+	// startup media
 	mediaPath := ""
 	if opts.Image != "" {
 		mediaPath = opts.Image
@@ -341,8 +348,7 @@ func (a *App) loadPlugins() {
 	}
 }
 
-// initTerminal switches the TTY into raw mode, enters the alternate screen and
-// prepares the screen buffer.
+// initTerminal: raw mode + alternate screen
 func (a *App) initTerminal() error {
 	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
 		return errors.New("OpenFetch needs an interactive terminal (use --once or --json for non-interactive output)")
@@ -367,12 +373,9 @@ func (a *App) initTerminal() error {
 	a.headless = false
 	a.keyChunks = make(chan []byte, 64)
 	a.readErr = make(chan error, 1)
-	a.winch = make(chan os.Signal, 2)
-	a.termSig = make(chan os.Signal, 2)
-	signal.Notify(a.winch, syscall.SIGWINCH)
-	signal.Notify(a.termSig, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
-	// Alternate screen, hidden cursor, bracketed paste, clear and title.
-	_, _ = a.out.WriteString("\x1b[?1049h\x1b[?25l\x1b[?2004h\x1b[2J\x1b[H\x1b]0;OpenFetch — 3D System Dashboard\x07")
+	a.setupSignals()
+	// terminal setup
+	_, _ = a.out.WriteString("\x1b[?1049h\x1b[?25l\x1b[?2004h\x1b[?1003h\x1b[?1006h\x1b[2J\x1b[H\x1b]0;OpenFetch\x07")
 	return nil
 }
 
@@ -382,7 +385,7 @@ func (a *App) cleanup() {
 		a.ms = nil
 	}
 	if a.out != nil {
-		_, _ = a.out.WriteString("\x1b[0m\x1b[?2004l\x1b[?25h\x1b[?1049l")
+		_, _ = a.out.WriteString("\x1b[0m\x1b[?1006l\x1b[?1003l\x1b[?2004l\x1b[?25h\x1b[?1049l")
 	}
 	if a.raw != nil {
 		a.raw.Restore()
@@ -406,7 +409,7 @@ func readInputLoop(chunks chan<- []byte, errs chan<- error) {
 	}
 }
 
-// RunInteractive starts the full-screen TUI event loop.
+// RunInteractive: tui loop
 func RunInteractive(opts Options, cfg config.Config, cfgPath string) error {
 	a := newCore(opts, cfg, cfgPath)
 	if err := a.initTerminal(); err != nil {
@@ -421,9 +424,8 @@ func RunInteractive(opts Options, cfg config.Config, cfgPath string) error {
 	a.introActive = a.cfg.Animations && a.cfg.Intro
 	a.lastTick = now
 	a.lastRefresh = now
-	a.fpsWindowStart = now
 
-	// Startup diagnostics as slightly longer-lived toasts.
+	// startup errors
 	for _, e := range a.initialErrors {
 		a.toasts = append(a.toasts, toastItem{text: e, kind: 2, expires: now.Add(7 * time.Second)})
 	}
@@ -437,7 +439,7 @@ func RunInteractive(opts Options, cfg config.Config, cfgPath string) error {
 	}
 
 	go readInputLoop(a.keyChunks, a.readErr)
-	a.tick(now, true)
+	a.tick(now)
 
 	interval := time.Second / time.Duration(a.cfg.FPS)
 	if interval <= 0 {
@@ -457,26 +459,26 @@ func RunInteractive(opts Options, cfg config.Config, cfgPath string) error {
 				a.handleKey(k)
 			}
 			if !a.quit {
-				a.tick(time.Now(), false)
+				a.tick(time.Now())
 			}
 		case <-ticker.C:
-			a.tick(time.Now(), true)
+			a.tick(time.Now())
 		case res := <-a.loadCh:
 			a.handleLoadResult(res)
 			if !a.quit {
-				a.tick(time.Now(), false)
+				a.tick(time.Now())
 			}
 		case ev := <-a.pluginCh:
 			a.handlePluginEvent(ev)
 			if !a.quit {
-				a.tick(time.Now(), false)
+				a.tick(time.Now())
 			}
 		case <-a.readErr:
 			a.quit = true
 		case <-a.winch:
 			a.handleResize()
 			if !a.quit {
-				a.tick(time.Now(), false)
+				a.tick(time.Now())
 			}
 		case <-a.termSig:
 			a.quit = true
@@ -507,8 +509,9 @@ func (a *App) handleResize() {
 	}
 }
 
-// tick advances animation time, refreshes dynamic data and renders a frame.
-func (a *App) tick(now time.Time, countFrame bool) {
+// tick: advance state and render
+func (a *App) tick(now time.Time) {
+	a.pollResize()
 	dt := now.Sub(a.lastTick).Seconds()
 	if dt < 0 {
 		dt = 0
@@ -525,7 +528,7 @@ func (a *App) tick(now time.Time, countFrame bool) {
 		a.introActive = false
 	}
 
-	// Flush a pending Escape key.
+	// flush pending escape
 	for _, k := range a.parser.Flush(now) {
 		if a.quit {
 			break
@@ -536,11 +539,9 @@ func (a *App) tick(now time.Time, countFrame bool) {
 		return
 	}
 
-	// Drain media frames.
+	// media frames
 	if a.ms != nil && a.ms.Player != nil {
-		if !a.ms.Player.Paused() {
-			a.ms.Player.Drain()
-		}
+		a.ms.Player.Drain()
 		select {
 		case err := <-a.ms.Player.Errors():
 			a.pushToast("Video error: "+shortErr(err.Error()), 2)
@@ -548,7 +549,7 @@ func (a *App) tick(now time.Time, countFrame bool) {
 		}
 	}
 
-	// Refresh dynamic system info about once a second.
+	// refresh system info
 	if now.Sub(a.lastRefresh) >= time.Second {
 		a.info.RefreshDynamic(a.cpuSampler)
 		a.lastRefresh = now
@@ -557,7 +558,7 @@ func (a *App) tick(now time.Time, countFrame bool) {
 		a.startDuePlugins(now)
 	}
 
-	// Expire old toasts.
+	// expire toasts
 	if len(a.toasts) > 0 {
 		kept := a.toasts[:0]
 		for _, t := range a.toasts {
@@ -568,27 +569,17 @@ func (a *App) tick(now time.Time, countFrame bool) {
 		a.toasts = kept
 	}
 
-	a.render(now, countFrame)
+	a.render(now)
 }
 
-func (a *App) displayFPS() string {
-	f := a.cfg.FPS
-	if a.fpsEMA >= 1 {
-		f = int(math.Round(a.fpsEMA))
-	}
-	if f < 1 {
-		f = a.cfg.FPS
-	}
-	return strconv.Itoa(f)
-}
-
-// render composes the frame and writes the screen diff.
-func (a *App) render(now time.Time, countFrame bool) {
+// render frame
+func (a *App) render(now time.Time) {
 	if a.buf == nil || a.screen == nil {
 		return
 	}
 	W, H := a.width, a.height
 	a.buf.Clear(a.th.Bg)
+	a.hits = a.hits[:0]
 	if W < 36 || H < 9 {
 		msg := "OpenFetch needs at least 36x9 cells — please resize the terminal"
 		a.buf.TextMax(0, 0, maxInt(8, W-1), msg, a.th.Text, a.th.Bg, 0)
@@ -612,7 +603,6 @@ func (a *App) render(now time.Time, countFrame bool) {
 		case ModalLoading:
 			a.drawLoadingModal(a.buf)
 		}
-		// Draw toasts using the layout's footer position.
 		a.drawToasts(a.buf, L)
 	}
 	a.outBuf.Reset()
@@ -620,26 +610,16 @@ func (a *App) render(now time.Time, countFrame bool) {
 	if a.outBuf.Len() > 0 && a.out != nil {
 		_, _ = a.out.Write(a.outBuf.Bytes())
 	}
-	if countFrame {
-		a.fpsFrames++
-		elapsed := now.Sub(a.fpsWindowStart).Seconds()
-		if elapsed >= 0.5 {
-			inst := float64(a.fpsFrames) / elapsed
-			if a.fpsEMA <= 0 {
-				a.fpsEMA = inst
-			} else {
-				a.fpsEMA = a.fpsEMA*0.45 + inst*0.55
-			}
-			a.fpsFrames = 0
-			a.fpsWindowStart = now
-		}
-	}
 }
 
 // ---------------------------------------------------------------------------
 // Key handling
 
 func (a *App) handleKey(k term.Key) {
+	if k.Type == term.KeyMouse {
+		a.handleMouse(k.Mouse)
+		return
+	}
 	if a.modalKind != ModalNone {
 		a.handleModalKey(k)
 		return
@@ -665,7 +645,7 @@ func (a *App) handleKey(k term.Key) {
 				a.pushToast(fmt.Sprintf("Seek %+ds", int(delta)), 0)
 			}
 		} else if a.paused {
-			// While paused, arrows scrub the 3D rotation.
+			// scrub rotation while paused
 			a.simTime += (delta / 5.0) * 0.22
 		}
 	case term.KeyBackspace, term.KeyDelete:
@@ -731,6 +711,9 @@ func (a *App) handleKey(k term.Key) {
 			a.changeSpeed(1.25)
 		case '-', '_':
 			a.changeSpeed(1 / 1.25)
+		case '0':
+			a.zoom, a.viewYaw = 1, 0
+			a.pushToast("View reset", 0)
 		case 'r', 'R':
 			if a.ms != nil && a.ms.Player != nil {
 				a.ms.Player.Restart()

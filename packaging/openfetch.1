@@ -26,7 +26,8 @@ Select a built-in or custom theme (aurora, sunset, ocean, matrix, violet, mono,
 or any JSON file in ~/.config/openfetch/themes).
 .TP
 .BR \-\-logo " " NAME|PATH
-Choose "openfetch", "arch" or a custom still image.
+Choose "openfetch", "arch", "debian", "ubuntu", "mint", "fedora", "manjaro",
+"nixos" or a custom still image path.
 .TP
 .BR \-\-accent " " #rrggbb
 Override the accent colour and 3D logo gradient.
@@ -74,8 +75,12 @@ Toggle the 3D HoloCube (media texture on a rotating cube).
 .B Space, Left, Right, R
 Pause/resume, seek by 5 seconds, restart video; or pause/scrub the 3D scene.
 .TP
-.B T, L, S, B, I, +, \-
-Theme, logo, particles, border style, info density, animation speed.
+.B T, L, S, B, I, +, \-, 0
+Theme, logo, particles, border style, info density, animation speed, reset view.
+.SH MOUSE
+Click footer buttons, stage or player to pause, drag the stage to rotate the
+3D logo, use the wheel to zoom, and drag the progress bar to seek. SGR mouse
+tracking is enabled automatically in the terminal.
 .TP
 .B F, G, ?, X, Q
 Focus mode, plugins manager, help, close media, quit.

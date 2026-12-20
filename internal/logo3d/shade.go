@@ -30,7 +30,6 @@ func (r *Renderer) calcNormal(p vec3) vec3 {
 	})
 }
 
-// shadeGlossy lights a coloured surface with a glossy, neon-rimmed material.
 func (r *Renderer) shadeGlossy(base render.Color, n, rd vec3, gloss float64) render.Color {
 	v := vec3{-rd.x, -rd.y, -rd.z}
 	view := clampF(dot(n, v), 0, 1)
@@ -39,32 +38,45 @@ func (r *Renderer) shadeGlossy(base render.Color, n, rd vec3, gloss float64) ren
 	d3 := maxF(dot(n, lightRim), 0)
 	hv := normalize(lightKey.add(v))
 	ndh := maxF(dot(n, hv), 0)
-	spec := math.Pow(ndh, 46)*0.82 + math.Pow(ndh, 190)*0.80
+	spec := math.Pow(ndh, 44)*0.52 + math.Pow(ndh, 180)*0.58
 	fres := math.Pow(1-view, 3.0)
 	reflY := clampF(2*view*n.y-v.y, 0, 1)
-	rim := render.Mix(r.Th.Accent, r.Th.Accent3, clampF(0.5+0.5*n.x, 0, 1))
-	rim2 := render.Mix(r.Th.Accent2, r.Th.Accent, clampF(0.5-0.5*n.y, 0, 1))
-	br := 0.24 + 0.78*d1 + 0.20*d2 + 0.14*d3
+	rim := render.Mix(r.rimA, r.rimB, clampF(0.5+0.5*n.x, 0, 1))
+	rim2 := render.Mix(r.rimC, r.rimA, clampF(0.5-0.5*n.y, 0, 1))
+	br := 0.20 + 0.74*d1 + 0.20*d2 + 0.12*d3
 	return render.Color{
-		R: render.ClampByte(float64(base.R)*br + 255*spec*gloss + float64(rim.R)*(fres*0.78+reflY*reflY*0.22*gloss) + float64(rim2.R)*d3*0.10),
-		G: render.ClampByte(float64(base.G)*br + 255*spec*gloss + float64(rim.G)*(fres*0.78+reflY*reflY*0.22*gloss) + float64(rim2.G)*d3*0.10),
-		B: render.ClampByte(float64(base.B)*br + 255*spec*gloss + float64(rim.B)*(fres*0.78+reflY*reflY*0.22*gloss) + float64(rim2.B)*d3*0.10),
+		R: render.ClampByte(float64(base.R)*br + 255*spec*gloss + float64(rim.R)*(fres*0.46+reflY*reflY*0.18*gloss) + float64(rim2.R)*d3*0.08),
+		G: render.ClampByte(float64(base.G)*br + 255*spec*gloss + float64(rim.G)*(fres*0.46+reflY*reflY*0.18*gloss) + float64(rim2.G)*d3*0.08),
+		B: render.ClampByte(float64(base.B)*br + 255*spec*gloss + float64(rim.B)*(fres*0.46+reflY*reflY*0.18*gloss) + float64(rim2.B)*d3*0.08),
 	}
 }
 
 func (r *Renderer) shadeLogo(p, rd vec3) render.Color {
 	q := r.toObj(p)
-	var stops []render.Color
 	var t float64
-	if r.modeArch {
-		stops = archStops
-		t = clampF(0.42+q.y*0.30+q.x*0.16+0.09*math.Sin(q.x*2.3+q.y*1.4+r.t*0.6), 0, 1)
-	} else {
-		stops = r.Th.Logo[:]
+	tt := r.t
+	switch r.opt.Mode {
+	case "arch":
+		t = clampF(0.42+q.y*0.30+q.x*0.16+0.09*math.Sin(q.x*2.3+q.y*1.4+tt*0.6), 0, 1)
+	case "debian":
+		rr := math.Hypot(q.x, q.y)
+		ang := math.Atan2(q.y, q.x)
+		t = clampF(0.16+0.44*rr+0.26*math.Sin(ang*1.2-tt*0.8+rr*2.2)+0.10*math.Sin(tt*0.5), 0, 1)
+	case "ubuntu":
+		t = clampF(0.45+0.30*math.Sin(q.x*1.8+q.y*1.6+tt*0.7)+0.25*q.y, 0, 1)
+	case "mint":
+		t = clampF(0.30+0.45*(q.y+1.0)/2.0+0.18*math.Sin(q.x*2.4-tt*0.7+q.z*1.2), 0, 1)
+	case "fedora":
+		t = clampF(0.35+0.35*(q.x+0.9)/1.8+0.25*math.Sin(q.y*2.2-tt*0.6)+0.12*q.y, 0, 1)
+	case "manjaro":
+		t = clampF(0.25+0.45*(q.y+0.8)/1.6+0.25*math.Sin(q.x*2.2+tt*0.6), 0, 1)
+	case "nixos":
+		t = clampF(0.35+0.35*math.Sin(math.Atan2(q.y, q.x)*1.5+tt*0.5)+0.30*math.Hypot(q.x, q.y), 0, 1)
+	default:
 		u := clampF((q.x+1.25)/2.5, 0, 1)
-		t = clampF(0.06+0.76*u+0.11*math.Sin(q.y*1.9-r.t*0.9+q.z*1.2)+0.07*math.Sin(r.t*0.5+u*4.2), 0, 1)
+		t = clampF(0.06+0.76*u+0.11*math.Sin(q.y*1.9-tt*0.9+q.z*1.2)+0.07*math.Sin(tt*0.5+u*4.2), 0, 1)
 	}
-	base := render.Gradient(stops, t)
+	base := render.Gradient(r.palette, t)
 	n := r.calcNormal(p)
 	return r.shadeGlossy(base, n, rd, 1.0)
 }
@@ -86,7 +98,6 @@ func (r *Renderer) shadeCube(p, rd vec3) render.Color {
 	ax, ay, az := absF(q.x), absF(q.y), absF(q.z)
 
 	if ay > ax && ay > az {
-		// Top and bottom: dark glossy panels with a neon inlay.
 		ut := clampF(0.5+0.5*q.x/half, 0, 1)
 		vt := clampF(0.5+0.5*q.z/half, 0, 1)
 		e := minF(minF(ut, 1-ut), minF(vt, 1-vt))
@@ -99,7 +110,6 @@ func (r *Renderer) shadeCube(p, rd vec3) render.Color {
 		return c.Add(render.Mix(r.Th.Accent, r.Th.Accent2, ut), edge*0.34*pulse)
 	}
 
-	// Side faces carry the media texture.
 	var u, vv float64
 	if ax >= az {
 		if q.x >= 0 {

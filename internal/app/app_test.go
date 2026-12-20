@@ -33,13 +33,13 @@ func TestRenderOncePlainAndColour(t *testing.T) {
 	if strings.Contains(plain, "\x1b[") {
 		t.Errorf("plain output must not contain ANSI escapes")
 	}
-	for _, want := range []string{"OPENFETCH", "SYSTEM", "HARDWARE", "NETWORK", "3D LOGO", "OS", "Kernel", "CPU", "Memory", "Disk"} {
+	for _, want := range []string{"OPENFETCH", "SYSTEM", "HARDWARE", "NETWORK", "OS", "Kernel", "CPU", "Memory", "Disk"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("plain --once output missing %q", want)
 		}
 	}
-	if !strings.Contains(plain, "▀") {
-		t.Errorf("expected half-block rendered logo in --once output")
+	if !hasQuadrantGlyph(plain) {
+		t.Errorf("expected quadrant-rendered logo in --once output")
 	}
 	colored, err := RenderOnce(baseOpts(), config.Default(), cfgPath, 110, 34, true)
 	if err != nil {
@@ -61,8 +61,8 @@ func TestRenderOnceThemesAndOptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "Arch Emblem") {
-		t.Errorf("expected Arch logo title in once output")
+	if !hasQuadrantGlyph(out) {
+		t.Errorf("expected quadrant-rendered logo in zen output")
 	}
 	if strings.Contains(out, "eaz6e@") && strings.Contains(out, "SYSTEM") {
 		t.Errorf("zen mode should hide the info panel")
@@ -147,8 +147,8 @@ func TestCustomLogoAndCustomTheme(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "CUSTOM LOGO") {
-		t.Errorf("custom logo stage title missing")
+	if !hasQuadrantGlyph(out) {
+		t.Errorf("custom logo was not rendered to the stage")
 	}
 }
 
@@ -216,4 +216,14 @@ func TestFormatSpeed(t *testing.T) {
 	if formatSpeed(1) != "1×" || formatSpeed(1.25) != "1.25×" || formatSpeed(0.5) != "0.5×" {
 		t.Errorf("formatSpeed unexpected: %s %s %s", formatSpeed(1), formatSpeed(1.25), formatSpeed(0.5))
 	}
+}
+
+func hasQuadrantGlyph(s string) bool {
+	for _, r := range s {
+		switch r {
+		case '▘', '▝', '▖', '▗', '▀', '▄', '▌', '▐', '▚', '▞', '▙', '▟', '▛', '▜', '█':
+			return true
+		}
+	}
+	return false
 }

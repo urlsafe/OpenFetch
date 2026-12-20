@@ -38,8 +38,9 @@ func (a *App) drawInputModal(b *render.Buffer) {
 	th := a.th
 	w, h := 88, 11
 	x, y, w, h := a.modalRect(w, h)
+	a.modalX, a.modalY, a.modalW, a.modalH = x, y, w, h
 	outer := th.Bg
-	// Dim everything behind the modal.
+	// backdrop
 	b.Dim(0.28)
 	left := []render.Span{
 		render.Sp("INSERT MEDIA", th.Accent, outer, render.Bold),
@@ -52,24 +53,24 @@ func (a *App) drawInputModal(b *render.Buffer) {
 	if iw < 10 || ih < 4 {
 		return
 	}
-	// Line 0: prompt caption.
+	// caption
 	nx := b.Text(ix+1, iy, "◆", th.Accent2, th.PanelHi, render.Bold)
 	b.TextMax(nx+1, iy, iw-4, "Paste or type a path to a photo or video (drag & drop works too)", th.Text, th.PanelHi, 0)
 
-	// 3-row input field.
+	// input field
 	fieldX := ix + 1
 	fieldW := iw - 2
 	fieldY := iy + 2
 	if fieldW > 4 && fieldY+2 < iy+ih {
 		b.Fill(fieldX, fieldY, fieldW, 3, ' ', th.Text, th.Field, 0)
-		// Prompt arrow on the middle row.
+		// prompt
 		b.Text(fieldX+1, fieldY+1, "❯", th.Accent, th.Field, render.Bold)
 		textX := fieldX + 3
 		textW := fieldW - 4
 		if textW < 1 {
 			textW = 1
 		}
-		// Horizontal scrolling so the cursor stays visible.
+		// scroll
 		rs := a.input.Text
 		cur := a.input.Cursor
 		if cur < 0 {
@@ -90,7 +91,7 @@ func (a *App) drawInputModal(b *render.Buffer) {
 			displayLen = textW
 		}
 		if len(rs) == 0 {
-			// Placeholder.
+			// placeholder
 			b.TextMax(textX, fieldY+1, textW-1, "~/Pictures/photo.jpg  ·  ~/Videos/clip.mp4", th.Muted, th.Field, 0)
 		}
 		for i := 0; i < displayLen; i++ {
@@ -106,7 +107,7 @@ func (a *App) drawInputModal(b *render.Buffer) {
 		if cur >= scroll+displayLen && cur-scroll < textW {
 			b.Set(textX+(cur-scroll), fieldY+1, ' ', th.Bg, th.Accent, 0)
 		}
-		// Scroll indicators when the text is longer than the field.
+		// scroll indicators
 		if scroll > 0 {
 			b.Set(fieldX+fieldW-1, fieldY, '‹', th.Accent, th.Field, 0)
 		}
@@ -115,7 +116,7 @@ func (a *App) drawInputModal(b *render.Buffer) {
 		}
 	}
 
-	// Status / error line.
+	// error line
 	errY := iy + 6
 	if errY < iy+ih {
 		if a.input.Err != "" {
@@ -125,19 +126,27 @@ func (a *App) drawInputModal(b *render.Buffer) {
 			b.TextMax(ix+1, errY, iw-2, "Try a photo (PNG, JPG, WebP, AVIF, HEIC, GIF) or a video (MP4, WebM, MKV, MOV…)", th.Muted, th.PanelHi, 0)
 		}
 	}
-	// Action hints at the bottom.
+	// hints
 	hintY := iy + ih - 1
 	if hintY > errY {
 		type kh struct{ k, d string }
 		items := []kh{{"Enter", "load"}, {"Tab", "complete"}, {"Ctrl+U", "clear"}, {"Esc", "cancel"}}
 		cx := ix + 1
 		for _, it := range items {
-			need := render.PillWidth(it.k) + 1 + render.RuneLen(it.d) + 2
+			textW := render.PillWidth(it.k) + 1 + render.RuneLen(it.d)
+			need := textW + 2
 			if cx+need > ix+iw {
 				break
 			}
+			hover := a.mouseOver(cx, hintY, cx+textW-1, hintY)
 			keyBG := render.Mix(th.PanelHi, th.Accent, 0.14)
-			cx = render.KeyHint(b, cx, hintY, it.k, it.d, th.Accent, keyBG, th.Dim, th.PanelHi)
+			descColor := th.Dim
+			if hover {
+				keyBG = render.Mix(th.PanelHi, th.Accent, 0.36)
+				descColor = th.Text
+			}
+			a.addHit(hitRect{kind: "modal_key", key: it.k, x0: cx, y0: hintY, x1: cx + textW - 1, y1: hintY})
+			cx = render.KeyHint(b, cx, hintY, it.k, it.d, th.Accent, keyBG, descColor, th.PanelHi)
 			cx += 2
 		}
 	}
@@ -162,7 +171,7 @@ func (a *App) drawHelpModal(b *render.Buffer) {
 	if w < 36 {
 		w = maxInt(20, W-4)
 	}
-	// Build content lines (two columns when wide enough).
+	// content
 	leftCol := []helpItem{
 		{header: "MEDIA & NAVIGATION"},
 		{key: "P", desc: "Insert photo or video (path or drop)"},
@@ -184,7 +193,12 @@ func (a *App) drawHelpModal(b *render.Buffer) {
 		{key: "B", desc: "Cycle border style"},
 		{key: "I", desc: "Toggle compact info density"},
 		{key: "+ -", desc: "Adjust 3D animation speed"},
+		{key: "0", desc: "Reset 3D zoom and rotation"},
 		{key: "?", desc: "This help screen"},
+		{header: "MOUSE"},
+		{key: "Click", desc: "Footer buttons, stage or player pause"},
+		{key: "Drag", desc: "Rotate logo on stage, seek on progress"},
+		{key: "Wheel", desc: "Zoom stage; seek over the video player"},
 		{header: "PLUGINS & CUSTOM THEMES"},
 		{text: "Plugins: one folder per plugin, with plugin.json,"},
 		{text: "inside ~/.config/openfetch/plugins. Commands get"},
@@ -224,6 +238,7 @@ func (a *App) drawHelpModal(b *render.Buffer) {
 		h = H - 2
 	}
 	x, y, w, h := a.modalRect(w, h)
+	a.modalX, a.modalY, a.modalW, a.modalH = x, y, w, h
 	outer := th.Bg
 	b.Dim(0.28)
 	left := []render.Span{
@@ -320,6 +335,7 @@ func (a *App) drawPluginsModal(b *render.Buffer) {
 		h = a.height - 2
 	}
 	x, y, w, h := a.modalRect(w, h)
+	a.modalX, a.modalY, a.modalW, a.modalH = x, y, w, h
 	outer := th.Bg
 	b.Dim(0.28)
 	enabled := 0
@@ -340,7 +356,7 @@ func (a *App) drawPluginsModal(b *render.Buffer) {
 		return
 	}
 	row := iy + 1
-	// Table header.
+	// table header
 	nameW := 16
 	verW := 8
 	statusW := 12
@@ -432,7 +448,7 @@ func (a *App) drawPluginsModal(b *render.Buffer) {
 		}
 		row++
 	}
-	// Documentation footer.
+	// footer
 	if row < iy+ih {
 		b.Set(ix+1, row, '▎', th.Accent2, th.PanelHi, 0)
 		b.TextMax(ix+3, row, iw-5, "HOW PLUGINS WORK", th.Muted, th.PanelHi, render.Bold)
@@ -458,6 +474,7 @@ func (a *App) drawLoadingModal(b *render.Buffer) {
 	th := a.th
 	w, h := 66, 8
 	x, y, w, h := a.modalRect(w, h)
+	a.modalX, a.modalY, a.modalW, a.modalH = x, y, w, h
 	outer := th.Bg
 	b.Dim(0.28)
 	left := []render.Span{
@@ -498,7 +515,7 @@ type toastItem struct {
 
 func (a *App) drawToasts(b *render.Buffer, L layout) {
 	now := a.now
-	// Find the newest live toast.
+	// newest toast
 	var live *toastItem
 	for i := range a.toasts {
 		if now.Before(a.toasts[i].expires) {
@@ -509,8 +526,7 @@ func (a *App) drawToasts(b *render.Buffer, L layout) {
 		return
 	}
 	th := a.th
-	// Prefer the free space in the header between wordmark and clock so
-	// notifications never cover live content. Fall back to a floating pill.
+	// header slot or floating pill
 	if L.zen {
 		text := render.Truncate(live.text, maxInt(10, a.width-10))
 		tw := render.RuneLen(text) + 5

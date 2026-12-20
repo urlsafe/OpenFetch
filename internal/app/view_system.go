@@ -38,7 +38,7 @@ func (a *App) isHidden(key string) bool {
 	return ok
 }
 
-// buildInfoSections assembles every info row from the current snapshot.
+// buildInfoSections: info rows
 func (a *App) buildInfoSections() []infoSection {
 	th := a.th
 	inf := a.info
@@ -147,7 +147,7 @@ func (a *App) buildInfoSections() []infoSection {
 		sections = append(sections, net)
 	}
 
-	// Plugin rows.
+	// plugins
 	if !a.isHidden("plugins") {
 		pl := infoSection{name: "PLUGINS", key: "plugins", accent: th.Good}
 		for _, ps := range a.plugins {
@@ -214,7 +214,7 @@ func infoHeight(sections []infoSection, compact bool) int {
 	return total
 }
 
-// fitInfo removes the lowest-priority rows until the panel fits.
+// fitInfo: drop rows by priority
 func fitInfo(sections []infoSection, maxHeight int, compact bool) []infoSection {
 	for infoHeight(sections, compact) > maxHeight {
 		bi, ri, best := -1, -1, 1<<30
@@ -241,8 +241,7 @@ func fitInfo(sections []infoSection, maxHeight int, compact bool) []infoSection 
 	return out
 }
 
-// drawSystemPanel renders the info panel into a local buffer and composites
-// it with the intro reveal animation.
+// drawSystemPanel: info panel
 func (a *App) drawSystemPanel(dst *render.Buffer, x, y, w, h int) {
 	if w <= 4 || h <= 2 {
 		return
@@ -251,7 +250,7 @@ func (a *App) drawSystemPanel(dst *render.Buffer, x, y, w, h int) {
 	tmp := render.NewBuffer(w, h, th.Bg)
 	compact := a.compact
 	if h < 24 {
-		// Small or stacked panels use the flat list; it fits far more facts.
+		// compact list
 		compact = true
 	}
 	contentTop := 3
@@ -259,18 +258,12 @@ func (a *App) drawSystemPanel(dst *render.Buffer, x, y, w, h int) {
 		contentTop = 2
 	}
 
-	// Title line: user@host + theme badge on the right.
+	// title
 	tx := 0
 	tx = tmp.Text(tx, 0, a.info.User, th.Accent, th.Bg, render.Bold)
 	tx = tmp.Text(tx, 0, "@", th.Muted, th.Bg, 0)
 	tx = tmp.TextMax(tx, 0, w-tx, a.info.Hostname, th.Accent2, th.Bg, render.Bold)
-	badge := "◆ " + th.Name
-	if w-tx-2 >= render.RuneLen(badge)+1 {
-		bx := w - render.RuneLen(badge)
-		tmp.Text(bx, 0, "◆", th.Accent3, th.Bg, 0)
-		tmp.Text(bx+2, 0, th.Name, th.Dim, th.Bg, 0)
-	}
-	// Underline: gradient segment followed by a subtle rule.
+	// underline
 	if h > 1 {
 		gradLen := minInt(26, w)
 		stops := []render.Color{th.Accent, th.Accent2, th.Accent3}
@@ -286,7 +279,7 @@ func (a *App) drawSystemPanel(dst *render.Buffer, x, y, w, h int) {
 
 	sections := a.buildInfoSections()
 	avail := h - contentTop
-	// Leave room for a little breathing space; rows are removed by priority.
+	// padding
 	sections = fitInfo(sections, avail, compact)
 
 	labelW := 10
@@ -297,7 +290,7 @@ func (a *App) drawSystemPanel(dst *render.Buffer, x, y, w, h int) {
 	}
 	rowY := contentTop
 	drawRowFn := func(sec infoSection, r infoRow, yy int) {
-		// Bullet.
+		// bullet
 		accent := sec.accent
 		if r.bad {
 			accent = th.Bad
@@ -305,7 +298,7 @@ func (a *App) drawSystemPanel(dst *render.Buffer, x, y, w, h int) {
 		tmp.Set(0, yy, '▸', accent, th.Bg, render.Bold)
 		label := render.Truncate(r.label, labelW)
 		tmp.Text(2, yy, label, accent, th.Bg, 0)
-		// Value and optional bar.
+		// value + bar
 		barLen := 12
 		if w < 80 {
 			barLen = 10
@@ -328,7 +321,7 @@ func (a *App) drawSystemPanel(dst *render.Buffer, x, y, w, h int) {
 		if valueMaxW < 4 {
 			return
 		}
-		// Primary value + dim suffix.
+		// value
 		valColor, sufColor := th.Text, th.Dim
 		if r.bad {
 			valColor, sufColor = th.Bad, th.Muted
@@ -372,7 +365,7 @@ func (a *App) drawSystemPanel(dst *render.Buffer, x, y, w, h int) {
 			if rowY >= h {
 				break
 			}
-			// Section header: colored bar, name, subtle rule.
+			// section header
 			name := sec.name
 			tmp.Set(0, rowY, '▎', sec.accent, th.Bg, 0)
 			tmp.Text(2, rowY, name, th.Muted, th.Bg, render.Bold)
@@ -440,7 +433,7 @@ func (a *App) introProgress() float64 {
 	return p
 }
 
-// drawHeader renders the top application bar.
+// drawHeader
 func (a *App) drawHeader(b *render.Buffer, L layout) {
 	th := a.th
 	y := L.headerY
@@ -448,41 +441,24 @@ func (a *App) drawHeader(b *render.Buffer, L layout) {
 	if y < 0 || y >= b.H {
 		return
 	}
-	// Wordmark.
+	// wordmark
 	x := x0
 	b.Set(x, y, '◆', th.Accent, th.Bg, render.Bold)
 	x++
 	b.Set(x, y, ' ', th.Bg, th.Bg, 0)
 	x++
 	x = render.GradientText(b, x, y, "OPENFETCH", []render.Color{th.Accent, th.Accent2, th.Accent3}, th.Bg, render.Bold)
-	x = b.Text(x, y, "  v"+version, th.Muted, th.Bg, 0)
 
-	// Right side: live FPS + date/time.
-	fps := a.displayFPS()
+	// clock
 	clock := a.now.Format("02 Jan 2006 · 15:04")
 	if L.W < 120 {
 		clock = a.now.Format("15:04")
 	}
-	clockW := render.RuneLen(clock)
-	rightW := 1 + 1 + render.RuneLen(fps) + 4 + 5 + clockW
-	if x+2+rightW <= x1 {
-		// "● 30 FPS  │  20 Dec 2026 · 04:10"
-		rx := x1 - rightW
-		b.Set(rx, y, '●', th.Good, th.Bg, 0)
-		rx += 2
-		rx = b.Text(rx, y, fps, th.Text, th.Bg, render.Bold)
-		rx = b.Text(rx, y, " FPS", th.Dim, th.Bg, 0)
-		rx = b.Text(rx, y, "  │  ", th.Border, th.Bg, 0)
+	if x+2+render.RuneLen(clock) <= x1 {
 		b.TextRight(x1, y, clock, th.Dim, th.Bg, 0)
-	} else if x+2+render.RuneLen(clock) <= x1 {
-		b.TextRight(x1, y, clock, th.Dim, th.Bg, 0)
-	}
-	// Subtitle only when there is plenty of room.
-	if sub := "  ·  3D system dashboard"; L.W >= 132 && x+render.RuneLen(sub) < x1-rightW-2 {
-		b.Text(x, y, sub, th.Muted, th.Bg, 0)
 	}
 
-	// Divider.
+	// divider
 	dy := L.dividerY
 	if dy >= 0 && dy < b.H {
 		grad := minInt(38, L.contentW)
@@ -554,30 +530,30 @@ func (a *App) drawFooter(b *render.Buffer, L layout, y int) {
 	hints := a.footerHints(L)
 	x := L.mx
 	limit := L.mx + L.contentW
-	// Reserve a small right-aligned brand mark.
-	brand := "OpenFetch v" + version
-	brandX := limit - render.RuneLen(brand)
-	limitHints := limit
-	if L.H >= 26 && brandX > x+40 {
-		b.Text(brandX, y, "OpenFetch", th.Muted, th.Bg, 0)
-		b.Text(brandX+9, y, " v"+version, th.BorderHi, th.Bg, 0)
-		limitHints = brandX - 2
-	}
-	keyBG := render.Mix(th.PanelHi, th.Accent, 0.14)
 	for _, h := range hints {
 		need := render.PillWidth(h.key) + 1 + render.RuneLen(h.desc)
-		if x+need > limitHints {
+		if x+need > limit {
 			continue
 		}
-		x = render.KeyHint(b, x, y, h.key, h.desc, th.Accent, keyBG, th.Dim, th.Bg)
+		hover := a.mouseOver(x, y, x+need-1, y)
+		keyBG := render.Mix(th.PanelHi, th.Accent, 0.14)
+		descColor := th.Dim
+		if hover {
+			keyBG = render.Mix(th.PanelHi, th.Accent, 0.36)
+			descColor = th.Text
+		}
+		if a.modalKind == ModalNone {
+			a.addHit(hitRect{kind: "key", key: h.key, x0: x, y0: y, x1: x + need - 1, y1: y})
+		}
+		x = render.KeyHint(b, x, y, h.key, h.desc, th.Accent, keyBG, descColor, th.Bg)
 		x += 2
 	}
 }
 
-// drawSystemView renders the default dashboard (3D stage + system info).
+// drawSystemView
 func (a *App) drawSystemView(b *render.Buffer, L layout) {
 	a.drawHeader(b, L)
-	a.drawStageCard(b, L.leftX, L.leftY, L.leftW, L.leftH, false)
+	a.drawStage(b, L.leftX, L.leftY, L.leftW, L.leftH)
 	a.drawSystemPanel(b, L.rightX, L.rightY, L.rightW, L.rightH)
 	a.drawFooter(b, L, L.footerY)
 }

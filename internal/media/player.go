@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -35,6 +34,7 @@ type Player struct {
 	pendingSeek bool
 	paused      bool
 	pausedPos   float64
+	wake        bool // allow one frame update while paused (after seeking)
 	offset      float64
 	startTime   time.Time
 	cur         *Frame
@@ -107,26 +107,31 @@ func (p *Player) WaitReady(timeout time.Duration) error {
 // UI tick. While paused it does nothing so ffmpeg naturally back-pressures.
 func (p *Player) Drain() bool {
 	p.mu.Lock()
-	paused := p.paused || p.closed
-	gen := p.seekGen
+	if p.closed {
+		p.mu.Unlock()
+		return false
+	}
+	paused := p.paused
+	wake := p.wake
 	p.mu.Unlock()
-	if paused {
+	if paused && !wake {
 		return false
 	}
 	changed := false
 	for {
 		select {
 		case msg := <-p.incoming:
-			if msg.gen != gen {
-				continue
-			}
 			p.mu.Lock()
-			// Ignore frames if a seek raced with Drain.
-			if msg.gen == p.seekGen && !p.paused && !p.closed {
+			valid := msg.gen == p.seekGen
+			if valid && (!p.paused || p.wake) {
 				p.cur = msg.fr
 				changed = true
+				p.wake = false
+				if p.paused {
+					p.mu.Unlock()
+					return true
+				}
 			}
-			gen = p.seekGen
 			p.mu.Unlock()
 		default:
 			return changed
@@ -213,6 +218,7 @@ func (p *Player) SeekBy(delta float64) {
 	if p.paused {
 		p.pausedPos = target
 		p.offset = target
+		p.wake = true
 	} else {
 		p.offset = target
 		p.startTime = now
@@ -251,6 +257,7 @@ func (p *Player) SeekTo(pos float64) {
 	if p.paused {
 		p.pausedPos = pos
 		p.offset = pos
+		p.wake = true
 	} else {
 		p.offset = pos
 		p.startTime = now
@@ -316,7 +323,7 @@ func (p *Player) run() {
 		}
 
 		cmd := exec.Command(p.ffmpeg, p.ffmpegArgs(target)...)
-		cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+		configureChild(cmd)
 		stdout, err := cmd.StdoutPipe()
 		if err != nil {
 			p.sendErr(fmt.Errorf("video decoder: %v", err))
